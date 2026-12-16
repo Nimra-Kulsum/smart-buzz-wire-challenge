@@ -1,4 +1,12 @@
-/* Public Demo Shared Helpers & Browser Web Audio Synthesizer */
+/* Public Demo Shared Helpers, Dark Chart.js Theme & Browser Web Audio Synthesizer */
+
+if (window.Chart) {
+  Chart.defaults.color = "#cbd5e1";
+  Chart.defaults.borderColor = "rgba(148, 163, 184, 0.14)";
+  Chart.defaults.plugins.tooltip.backgroundColor = "#061024";
+  Chart.defaults.plugins.tooltip.borderColor = "rgba(0, 229, 255, 0.45)";
+  Chart.defaults.plugins.tooltip.borderWidth = 1;
+}
 
 window.DemoApp = (() => {
   let audioCtx = null;

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{{ page_title }} — Smart Buzz Wire Analytics</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}?v=2" />
   <script src="{{ url_for('static', filename='js/chart.umd.min.js') }}"></script>
 </head>
 <body>
@@ -81,7 +81,7 @@
 
   <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
   <div class="toast-container" id="toastContainer"></div>
-  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=2"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

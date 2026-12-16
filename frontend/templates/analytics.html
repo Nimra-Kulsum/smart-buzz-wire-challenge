@@ -129,7 +129,7 @@ async function loadAnalytics() {
     data: {
       labels: dc.map(d => d.difficulty),
       datasets: [
-        { label: "Avg Time (s)", data: dc.map(d => d.avg_time || 0), backgroundColor: "#0f294a", borderRadius: 6 },
+        { label: "Avg Time (s)", data: dc.map(d => d.avg_time || 0), backgroundColor: "#38bdf8", borderRadius: 6 },
         { label: "Avg Mistakes", data: dc.map(d => d.avg_mistakes || 0), backgroundColor: "#f59e0b", borderRadius: 6 },
         { label: "Avg Accuracy (%)", data: dc.map(d => d.avg_accuracy || 0), backgroundColor: "#10b981", borderRadius: 6 },
       ]

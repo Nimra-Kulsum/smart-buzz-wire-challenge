@@ -44,8 +44,8 @@
     </div>
 
     <div style="padding:0.85rem; background:var(--bg-subtle); border-radius:10px; border:1px solid var(--border);">
-      <div style="font-size:0.78rem; font-weight:700; color:var(--navy-900); margin-bottom:0.5rem;">
-        SIMULATE LOOP CONTACT OR FINISH PAD
+      <div style="font-size:0.78rem; font-weight:700; color:var(--cyan-400); margin-bottom:0.5rem;">
+        SIMULATE LOOP CONTACT OR FINISH PAD (OR CLICK THE TRACK WIRE)
       </div>
       <div style="display:flex; flex-wrap:wrap; gap:0.5rem;">
         <button class="btn btn-outline btn-sm sim-hit" data-zone="1" disabled>Touch Zone 1</button>
@@ -76,9 +76,25 @@
         <div class="kpi-label">Mistakes / Accuracy</div>
         <div style="font-size:1.7rem; font-weight:800; color:var(--rose-600);">
           <span id="simMistakes">0</span>
-          <span style="font-size:1rem; color:var(--navy-900); margin-left:0.5rem;" id="simAccuracy">100.0%</span>
+          <span style="font-size:1rem; color:#4ade80; margin-left:0.5rem;" id="simAccuracy">100.0%</span>
         </div>
       </div>
+    </div>
+
+    <div class="track-svg-wrap">
+      <svg id="simTrackSvg" viewBox="0 0 600 84" style="width:100%; height:72px; display:block;">
+        <rect x="6" y="22" width="44" height="40" rx="8" fill="#064e3b" stroke="#22c55e" stroke-width="2" />
+        <text x="28" y="46" text-anchor="middle" fill="#bbf7d0" font-size="10" font-weight="700">START</text>
+        <path id="simSvgZ1" d="M 54 42 Q 112 6 170 42" fill="none" stroke="#10b981" stroke-width="6" stroke-linecap="round" style="cursor:pointer;" onclick="hitZone(1)" />
+        <rect x="174" y="32" width="10" height="20" rx="3" fill="#475569" />
+        <path id="simSvgZ2" d="M 188 42 L 222 14 L 254 68 L 288 14 L 314 42" fill="none" stroke="#facc15" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" style="cursor:pointer;" onclick="hitZone(2)" />
+        <rect x="318" y="32" width="10" height="20" rx="3" fill="#475569" />
+        <path id="simSvgZ3" d="M 332 42 L 352 12 L 372 72 L 392 12 L 412 72 L 432 12 L 452 42" fill="none" stroke="#fb923c" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" style="cursor:pointer;" onclick="hitZone(3)" />
+        <rect x="456" y="32" width="10" height="20" rx="3" fill="#475569" />
+        <path id="simSvgZ4" d="M 470 42 Q 492 10 512 42 T 544 42" fill="none" stroke="#f43f5e" stroke-width="6" stroke-linecap="round" style="cursor:pointer;" onclick="hitZone(4)" />
+        <rect x="548" y="22" width="46" height="40" rx="8" fill="#1e3a8a" stroke="#00e5ff" stroke-width="2" style="cursor:pointer;" onclick="finishSim()" />
+        <text x="571" y="46" text-anchor="middle" fill="#e0f2fe" font-size="10" font-weight="700">FINISH</text>
+      </svg>
     </div>
 
     <div class="kpi-label">Interactive Track Zone Status</div>
@@ -158,6 +174,15 @@ function renderSim() {
   document.querySelectorAll(".sim-hit").forEach(b => b.disabled = !playing);
   document.getElementById("btnSimFinish").disabled = !playing;
   document.getElementById("btnZ4").style.display = sim.zoneCount >= 4 ? "inline-flex" : "none";
+  const z4Svg = document.getElementById("simSvgZ4");
+  if (z4Svg) z4Svg.style.opacity = sim.zoneCount >= 4 ? "1" : "0.18";
+  [1, 2, 3, 4].forEach(n => {
+    const p = document.getElementById(`simSvgZ${n}`);
+    if (p) {
+      const hits = sim.zoneHits[n] || 0;
+      p.style.filter = hits > 0 ? "drop-shadow(0 0 8px #f43f5e)" : (sim.currentZone === n && playing ? "drop-shadow(0 0 8px #00e5ff)" : "none");
+    }
+  });
 
   const activeZones = ZONE_META.slice(0, sim.zoneCount);
   document.getElementById("simZoneStrip").innerHTML = activeZones.map(z => {

@@ -1,4 +1,12 @@
-/* Shared Dashboard Utilities, Topbar Polling, and Scope Management */
+/* Shared Dashboard Utilities, Dark Chart.js Theme, Topbar Polling, and Scope Management */
+
+if (window.Chart) {
+  Chart.defaults.color = "#cbd5e1";
+  Chart.defaults.borderColor = "rgba(148, 163, 184, 0.14)";
+  Chart.defaults.plugins.tooltip.backgroundColor = "#061024";
+  Chart.defaults.plugins.tooltip.borderColor = "rgba(0, 229, 255, 0.45)";
+  Chart.defaults.plugins.tooltip.borderWidth = 1;
+}
 
 window.BuzzApp = (() => {
   const SCOPE_KEY = "buzz_wire_scope";

@@ -76,9 +76,25 @@
         <div class="kpi-label">Mistakes / Accuracy</div>
         <div style="font-size:1.7rem; font-weight:800; color:var(--rose-600);">
           <span id="liveMistakes">0</span>
-          <span style="font-size:1rem; color:var(--navy-900); margin-left:0.5rem;" id="liveAccuracy">100.0%</span>
+          <span style="font-size:1rem; color:#4ade80; margin-left:0.5rem;" id="liveAccuracy">100.0%</span>
         </div>
       </div>
+    </div>
+
+    <div class="track-svg-wrap">
+      <svg id="liveTrackSvg" viewBox="0 0 600 84" style="width:100%; height:72px; display:block;">
+        <rect x="6" y="22" width="44" height="40" rx="8" fill="#064e3b" stroke="#22c55e" stroke-width="2" />
+        <text x="28" y="46" text-anchor="middle" fill="#bbf7d0" font-size="10" font-weight="700">START</text>
+        <path id="svgZone1" d="M 54 42 Q 112 6 170 42" fill="none" stroke="#10b981" stroke-width="6" stroke-linecap="round" style="cursor:pointer;" onclick="if(simEnabled()) simZone(1)" />
+        <rect x="174" y="32" width="10" height="20" rx="3" fill="#475569" />
+        <path id="svgZone2" d="M 188 42 L 222 14 L 254 68 L 288 14 L 314 42" fill="none" stroke="#facc15" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" style="cursor:pointer;" onclick="if(simEnabled()) simZone(2)" />
+        <rect x="318" y="32" width="10" height="20" rx="3" fill="#475569" />
+        <path id="svgZone3" d="M 332 42 L 352 12 L 372 72 L 392 12 L 412 72 L 432 12 L 452 42" fill="none" stroke="#fb923c" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" style="cursor:pointer;" onclick="if(simEnabled()) simZone(3)" />
+        <rect x="456" y="32" width="10" height="20" rx="3" fill="#475569" />
+        <path id="svgZone4" d="M 470 42 Q 492 10 512 42 T 544 42" fill="none" stroke="#f43f5e" stroke-width="6" stroke-linecap="round" style="cursor:pointer;" onclick="if(simEnabled()) simZone(4)" />
+        <rect x="548" y="22" width="46" height="40" rx="8" fill="#1e3a8a" stroke="#00e5ff" stroke-width="2" style="cursor:pointer;" onclick="if(simEnabled()) simFinish()" />
+        <text x="571" y="46" text-anchor="middle" fill="#e0f2fe" font-size="10" font-weight="700">FINISH</text>
+      </svg>
     </div>
 
     <div class="kpi-label">Current Track Zone Indicator</div>
@@ -119,7 +135,7 @@
     <div id="ardErrorMsg" style="font-size:0.78rem; color:var(--text-muted);">
       Plug Arduino Uno via USB and upload firmware/buzz_wire_uno/buzz_wire_uno.ino.
     </div>
-    <div id="ardSerialLog" style="margin-top:0.45rem; font-family:monospace; font-size:0.72rem; color:#334155; background:#f8fafc; border:1px solid var(--border); border-radius:7px; padding:0.4rem 0.55rem; max-height:68px; overflow-y:auto;">
+    <div id="ardSerialLog" class="serial-console">
       Serial log idle.
     </div>
   </div>
@@ -186,6 +202,26 @@
 {% block scripts %}
 <script>
 let pollTimer = null;
+let lastSyncState = null;
+let lastSyncPerf = 0;
+
+function simEnabled() {
+  return Boolean(document.getElementById("simModeToggle")?.checked);
+}
+
+function animateSmoothTimer() {
+  if (lastSyncState && lastSyncState.status === "PLAYING") {
+    const dt = Math.max(0, (performance.now() - lastSyncPerf) / 1000);
+    if (lastSyncState.timer_mode === "COUNTDOWN" && lastSyncState.remaining_seconds !== null) {
+      const rem = Math.max(0, Number(lastSyncState.remaining_seconds) - dt);
+      document.getElementById("liveTimer").textContent = BuzzApp.fmtSeconds(rem);
+    } else {
+      const el = Number(lastSyncState.elapsed_seconds) + dt;
+      document.getElementById("liveTimer").textContent = BuzzApp.fmtSeconds(el);
+    }
+  }
+  requestAnimationFrame(animateSmoothTimer);
+}
 
 async function loadPlayersDropdown() {
   const data = await BuzzApp.apiGet("/api/players");
@@ -205,6 +241,20 @@ function renderState(data) {
   const live = data.live;
   const ard = data.arduino;
   const audio = data.audio;
+  lastSyncState = live;
+  lastSyncPerf = performance.now();
+
+  const z4El = document.getElementById("svgZone4");
+  if (z4El) z4El.style.opacity = live.zone_count >= 4 ? "1" : "0.18";
+  (live.zones || []).forEach(z => {
+    const pathEl = document.getElementById(`svgZone${z.zone_number}`);
+    if (pathEl) {
+      pathEl.setAttribute("stroke-width", z.is_current ? "8.5" : "6");
+      pathEl.style.filter = z.session_mistakes > 0
+        ? "drop-shadow(0 0 8px #f43f5e)"
+        : (z.is_current ? "drop-shadow(0 0 8px #00e5ff)" : "none");
+    }
+  });
 
   // State badges
   const stBadge = document.getElementById("liveStateBadge");
@@ -373,7 +423,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   await loadPlayersDropdown();
   await scanPorts();
   await pollLive();
-  pollTimer = setInterval(pollLive, 450);
+  pollTimer = setInterval(pollLive, 400);
+  requestAnimationFrame(animateSmoothTimer);
 
   document.getElementById("btnQuickAddPlayer").addEventListener("click", async () => {
     const inp = document.getElementById("quickPlayerName");

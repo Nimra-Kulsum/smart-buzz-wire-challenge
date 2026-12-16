@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{{ page_title }} — Smart Buzz Wire Public Demo</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}?v=2" />
   <script src="{{ url_for('static', filename='js/chart.umd.min.js') }}"></script>
 </head>
 <body>
@@ -49,9 +49,9 @@
       </header>
 
       <main class="content">
-        <div class="card no-print" style="margin-bottom:1.15rem; padding:0.75rem 1rem; border-left:4px solid var(--violet-600); background:#f5f3ff;">
-          <strong style="color:#5b21b6;">Public Interactive Showcase:</strong>
-          <span style="font-size:0.86rem; color:#4c1d95;">
+        <div class="demo-banner no-print">
+          <strong style="color:#d8b4fe;">Public Interactive Showcase:</strong>
+          <span>
             All players, scores, and charts shown here are pre-loaded <strong>SAMPLE / DEMO</strong> records so you can explore the project from any phone or laptop without connecting physical Arduino hardware.
           </span>
         </div>
@@ -62,7 +62,7 @@
 
   <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
   <div class="toast-container" id="toastContainer"></div>
-  <script src="{{ url_for('static', filename='js/demo_app.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/demo_app.js') }}?v=2"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>
