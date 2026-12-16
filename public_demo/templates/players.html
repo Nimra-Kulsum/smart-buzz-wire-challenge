@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Demo Players Directory</div>
+        <div class="card-subtitle">Read-only sample cohort (search or select to inspect)</div>
+      </div>
+      <input id="playerSearch" class="input" style="max-width:210px;" placeholder="Search demo player..." />
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Cmp</th><th>ID</th><th>Demo Player</th><th>Games</th><th>Best Time</th><th>Accuracy</th><th>View</th></tr>
+        </thead>
+        <tbody id="playersBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Compare Demo Players</div>
+        <div class="card-subtitle">Check 2+ players and click Compare</div>
+      </div>
+      <button class="btn btn-navy btn-sm" id="btnCompare">Compare Selected</button>
+    </div>
+    <div class="chart-box" style="height:240px;"><canvas id="compareChart"></canvas></div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div>
+      <div class="card-title" id="profTitle">Demo Player Profile</div>
+      <div class="card-subtitle" id="profSub">Select any player above to inspect sample sessions</div>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Date</th><th>Difficulty</th><th>Time</th><th>Mistakes</th><th>Accuracy</th><th>Result</th><th>Dataset</th></tr></thead>
+      <tbody id="profSessionsBody"><tr><td colspan="7" class="empty-state">Select a demo player to view history.</td></tr></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let cmpChart = null;
+
+async function loadPlayers() {
+  const q = encodeURIComponent(document.getElementById("playerSearch").value.trim());
+  const data = await DemoApp.apiGet(`/api/players?search=${q}`);
+  document.getElementById("playersBody").innerHTML = data.players.map(p => `
+    <tr>
+      <td><input type="checkbox" class="cmp-check" value="${p.id}" /></td>
+      <td><strong>${DemoApp.esc(p.player_code)}</strong></td>
+      <td>${DemoApp.esc(p.name)}</td>
+      <td>${p.total_games}</td>
+      <td>${DemoApp.fmtSeconds(p.best_time)}</td>
+      <td>${DemoApp.fmtAccuracy(p.avg_accuracy)}</td>
+      <td><button class="btn btn-outline btn-sm" onclick="viewProfile(${p.id})">Profile</button></td>
+    </tr>
+  `).join("") || `<tr><td colspan="7" class="empty-state">No matching demo players.</td></tr>`;
+}
+
+async function viewProfile(id) {
+  const data = await DemoApp.apiGet(`/api/players/${id}`);
+  const p = data.player;
+  document.getElementById("profTitle").textContent = `${p.name} (${p.player_code})`;
+  document.getElementById("profSub").textContent = `${p.email_or_tag} • ${p.wins} win(s) • Avg Accuracy ${DemoApp.fmtAccuracy(data.stats.avg_accuracy)}`;
+  document.getElementById("profSessionsBody").innerHTML = data.sessions.map(s => `
+    <tr>
+      <td>${DemoApp.esc(s.start_time)}</td>
+      <td>${DemoApp.esc(s.difficulty)}</td>
+      <td>${DemoApp.fmtSeconds(s.duration_seconds)}</td>
+      <td>${s.mistake_count}</td>
+      <td>${DemoApp.fmtAccuracy(s.accuracy_percent)}</td>
+      <td>${DemoApp.resultBadge(s.result)}</td>
+      <td>${DemoApp.demoBadge()}</td>
+    </tr>
+  `).join("");
+}
+
+async function compareSelected() {
+  const ids = [...document.querySelectorAll(".cmp-check:checked")].map(c => c.value);
+  if (ids.length < 2) return DemoApp.showToast("Select at least 2 demo players to compare.", "error");
+  const res = await DemoApp.apiGet(`/api/players/compare?ids=${ids.join(",")}`);
+  const rows = res.comparison || [];
+  if (cmpChart) cmpChart.destroy();
+  cmpChart = new Chart(document.getElementById("compareChart"), {
+    type: "bar",
+    data: {
+      labels: rows.map(r => r.name),
+      datasets: [
+        { label: "Avg Accuracy (%)", data: rows.map(r => r.avg_accuracy || 0), backgroundColor: "#06b6d4", borderRadius: 6 },
+        { label: "Avg Time (s)", data: rows.map(r => r.avg_time || 0), backgroundColor: "#2563eb", borderRadius: 6 },
+        { label: "Avg Mistakes", data: rows.map(r => r.avg_mistakes || 0), backgroundColor: "#e11d48", borderRadius: 6 },
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+  });
+}
+
+document.addEventListener("DOMContentLoaded", async () => {
+  await loadPlayers();
+  await viewProfile(1);
+  document.getElementById("playerSearch").addEventListener("input", loadPlayers);
+  document.getElementById("btnCompare").addEventListener("click", compareSelected);
+});
+</script>
+{% endblock %}

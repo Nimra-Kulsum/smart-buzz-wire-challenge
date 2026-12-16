@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="kpi-grid">
+  <div class="card kpi-card">
+    <div class="kpi-label">Demo Players</div>
+    <div class="kpi-value" id="ovPlayers">0</div>
+    <div class="kpi-note">Sample cohort profiles</div>
+  </div>
+  <div class="card kpi-card accent-emerald">
+    <div class="kpi-label">Completed Runs</div>
+    <div class="kpi-value" id="ovCompleted">0</div>
+    <div class="kpi-note" id="ovSessionsNote">0 simulated sessions</div>
+  </div>
+  <div class="card kpi-card accent-cyan">
+    <div class="kpi-label">Avg Completion Time</div>
+    <div class="kpi-value" id="ovAvgTime">--</div>
+    <div class="kpi-note">Across demo winning runs</div>
+  </div>
+  <div class="card kpi-card accent-rose">
+    <div class="kpi-label">Total Sample Mistakes</div>
+    <div class="kpi-value" id="ovMistakes">0</div>
+    <div class="kpi-note">Across Zones 1–4</div>
+  </div>
+  <div class="card kpi-card accent-violet">
+    <div class="kpi-label">Average Accuracy</div>
+    <div class="kpi-value" id="ovAccuracy">--</div>
+    <div class="kpi-note">Sample accuracy score</div>
+  </div>
+  <div class="card kpi-card accent-amber">
+    <div class="kpi-label">Top Demo Player</div>
+    <div class="kpi-value" id="ovBestName" style="font-size:1.15rem;">--</div>
+    <div class="kpi-note" id="ovBestMeta">--</div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Sample Zone Mistake Distribution</div>
+        <div class="card-subtitle">Simulated mistakes across all four isolated difficulty zones</div>
+      </div>
+      <a href="/analytics" class="btn btn-outline btn-sm">Full Analytics</a>
+    </div>
+    <div class="chart-box"><canvas id="ovZoneChart"></canvas></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Try the Interactive Game Demo</div>
+        <div class="card-subtitle">Explore live simulation, sound effects, and analytics</div>
+      </div>
+    </div>
+    <p style="font-size:0.9rem; color:var(--text-muted); margin-bottom:1rem;">
+      Visitors can test an interactive Buzz Wire simulation directly in their browser (with Start, Pause, Zone 1–4 contact triggers, Finish Pad, and browser audio chimes), inspect player profiles, filter leaderboards by difficulty, and export sample CSV reports.
+    </p>
+    <div style="display:flex; flex-wrap:wrap; gap:0.65rem;">
+      <a href="/live" class="btn btn-primary">Launch Interactive Demo</a>
+      <a href="/leaderboard" class="btn btn-navy">View Demo Leaderboard</a>
+      <a href="/reports" class="btn btn-outline">Sample Reports</a>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div>
+      <div class="card-title">Recent Simulated Game Sessions</div>
+      <div class="card-subtitle">Clearly labelled SAMPLE / DEMO records</div>
+    </div>
+    <a href="/history" class="btn btn-outline btn-sm">All History</a>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Date &amp; Time</th>
+          <th>Demo Player</th>
+          <th>Difficulty</th>
+          <th>Time</th>
+          <th>Mistakes</th>
+          <th>Accuracy</th>
+          <th>Result</th>
+          <th>Dataset</th>
+          <th>Details</th>
+        </tr>
+      </thead>
+      <tbody id="ovRecentBody"><tr><td colspan="9" class="empty-state">Loading sample sessions...</td></tr></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let ovChart = null;
+
+async function loadDemoOverview() {
+  const [ov, an] = await Promise.all([DemoApp.apiGet("/api/overview"), DemoApp.apiGet("/api/analytics")]);
+  document.getElementById("ovPlayers").textContent = ov.total_players;
+  document.getElementById("ovCompleted").textContent = ov.total_completed;
+  document.getElementById("ovSessionsNote").textContent = `${ov.total_sessions} sample sessions`;
+  document.getElementById("ovAvgTime").textContent = DemoApp.fmtSeconds(ov.avg_completion_time);
+  document.getElementById("ovMistakes").textContent = ov.total_mistakes;
+  document.getElementById("ovAccuracy").textContent = DemoApp.fmtAccuracy(ov.avg_accuracy);
+  if (ov.best_player) {
+    document.getElementById("ovBestName").textContent = ov.best_player.name;
+    document.getElementById("ovBestMeta").textContent =
+      `${ov.best_player.player_code} • Best ${DemoApp.fmtSeconds(ov.best_player.best_time)} • ${DemoApp.fmtAccuracy(ov.best_player.avg_accuracy)}`;
+  }
+
+  document.getElementById("ovRecentBody").innerHTML = ov.recent_sessions.map(g => `
+    <tr>
+      <td>${DemoApp.esc(g.start_time)}</td>
+      <td><strong>${DemoApp.esc(g.player_name)}</strong> <span style="color:var(--text-muted);font-size:0.78rem;">(${DemoApp.esc(g.player_code)})</span></td>
+      <td>${DemoApp.esc(g.difficulty)}</td>
+      <td>${DemoApp.fmtSeconds(g.duration_seconds)}</td>
+      <td>${g.mistake_count}</td>
+      <td>${DemoApp.fmtAccuracy(g.accuracy_percent)}</td>
+      <td>${DemoApp.resultBadge(g.result)}</td>
+      <td>${DemoApp.demoBadge()}</td>
+      <td><a class="btn btn-outline btn-sm" href="/results/${g.id}">View</a></td>
+    </tr>
+  `).join("");
+
+  const zones = an.mistakes_by_zone || [];
+  if (ovChart) ovChart.destroy();
+  ovChart = new Chart(document.getElementById("ovZoneChart"), {
+    type: "bar",
+    data: {
+      labels: zones.map(z => z.zone_name),
+      datasets: [{ label: "Sample Mistakes", data: zones.map(z => z.mistake_count), backgroundColor: zones.map(z => z.color_hex), borderRadius: 8 }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+  });
+}
+
+document.addEventListener("DOMContentLoaded", loadDemoOverview);
+</script>
+{% endblock %}

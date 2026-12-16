@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block content %}
+<div id="resultContent"><div class="card empty-state">Loading sample result...</div></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const TARGET_ID = {{ game_id | tojson }};
+
+document.addEventListener("DOMContentLoaded", async () => {
+  const url = TARGET_ID ? `/api/results/${TARGET_ID}` : `/api/results/latest`;
+  const data = await DemoApp.apiGet(url);
+  const res = data.result;
+  if (!res) return;
+  const g = res.game, zones = res.zone_summary, mistakes = res.mistakes;
+  document.getElementById("resultContent").innerHTML = `
+    <div class="card" style="margin-bottom:1.25rem;">
+      <div class="card-header">
+        <div>
+          <div class="card-title" style="font-size:1.2rem;">Sample Game Result — ${DemoApp.esc(g.player_name)} (${DemoApp.esc(g.player_code)})</div>
+          <div class="card-subtitle">${DemoApp.esc(g.game_uuid)} • ${DemoApp.esc(g.start_time)}</div>
+        </div>
+        <div style="display:flex; gap:0.5rem;">${DemoApp.resultBadge(g.result)} ${DemoApp.demoBadge()}</div>
+      </div>
+      <div class="kpi-grid">
+        <div class="card kpi-card accent-cyan"><div class="kpi-label">Completion Time</div><div class="kpi-value">${DemoApp.fmtSeconds(g.duration_seconds)}</div></div>
+        <div class="card kpi-card accent-rose"><div class="kpi-label">Mistakes</div><div class="kpi-value">${g.mistake_count}</div></div>
+        <div class="card kpi-card accent-emerald"><div class="kpi-label">Accuracy</div><div class="kpi-value">${DemoApp.fmtAccuracy(g.accuracy_percent)}</div></div>
+        <div class="card kpi-card accent-amber"><div class="kpi-label">Difficulty</div><div class="kpi-value">${DemoApp.esc(g.difficulty)}</div></div>
+      </div>
+      <div class="no-print" style="display:flex; gap:0.6rem;">
+        <a href="/live" class="btn btn-primary">Try Interactive Demo</a>
+        <a href="/history" class="btn btn-outline">Back to History</a>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-header"><div class="card-title">Zone Breakdown</div></div>
+        <div class="zone-strip">
+          ${zones.map(z => `<div class="zone-node ${z.mistakes > 0 ? "hit-zone" : ""}" style="border-top:4px solid ${z.color_hex};"><div style="font-size:0.74rem;font-weight:700;color:var(--text-muted);">ZONE ${z.zone_number}</div><div style="font-weight:700;font-size:0.86rem;">${DemoApp.esc(z.zone_name)}</div><div style="font-size:1.2rem;font-weight:800;">${z.mistakes}</div></div>`).join("")}
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header"><div class="card-title">Sample Mistake Timeline</div></div>
+        <div class="table-wrap">
+          <table><thead><tr><th>#</th><th>Zone</th><th>Elapsed</th></tr></thead><tbody>
+            ${mistakes.length ? mistakes.map((m, i) => `<tr><td>${i + 1}</td><td>${DemoApp.esc(m.zone_name)}</td><td>${DemoApp.fmtSeconds(m.elapsed_seconds)}</td></tr>`).join("") : `<tr><td colspan="3" class="empty-state">Zero mistakes!</td></tr>`}
+          </tbody></table>
+        </div>
+      </div>
+    </div>
+  `;
+});
+</script>
+{% endblock %}

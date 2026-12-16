@@ -1,0 +1,288 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Interactive Simulator Controls</div>
+        <div class="card-subtitle">Runs privately in your browser session (no hardware required)</div>
+      </div>
+      <span id="simStateBadge" class="status-pill pill-disconnected">IDLE</span>
+    </div>
+
+    <div class="form-grid" style="margin-bottom:0.9rem;">
+      <div class="field">
+        <label for="simPlayer">Select Demo Player</label>
+        <select id="simPlayer" class="select"></select>
+      </div>
+      <div class="field">
+        <label for="simDifficulty">Difficulty</label>
+        <select id="simDifficulty" class="select">
+          <option value="Easy">Easy</option>
+          <option value="Medium" selected>Medium</option>
+          <option value="Hard">Hard</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="simZones">Track Zones</label>
+        <select id="simZones" class="select">
+          <option value="4" selected>4 Isolated Zones</option>
+          <option value="3">3 Isolated Zones</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="simVolume">Browser Audio Volume (<span id="simVolText">70%</span>)</label>
+        <input type="range" id="simVolume" min="0" max="100" value="70" style="width:100%; margin-top:0.45rem;" />
+      </div>
+    </div>
+
+    <div style="display:flex; flex-wrap:wrap; gap:0.55rem; margin-bottom:1rem;">
+      <button class="btn btn-success" id="btnSimStart">Start Demo Game</button>
+      <button class="btn btn-warning" id="btnSimPause" disabled>Pause</button>
+      <button class="btn btn-primary" id="btnSimResume" style="display:none;">Resume</button>
+      <button class="btn btn-danger" id="btnSimReset">Reset</button>
+    </div>
+
+    <div style="padding:0.85rem; background:var(--bg-subtle); border-radius:10px; border:1px solid var(--border);">
+      <div style="font-size:0.78rem; font-weight:700; color:var(--navy-900); margin-bottom:0.5rem;">
+        SIMULATE LOOP CONTACT OR FINISH PAD
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:0.5rem;">
+        <button class="btn btn-outline btn-sm sim-hit" data-zone="1" disabled>Touch Zone 1</button>
+        <button class="btn btn-outline btn-sm sim-hit" data-zone="2" disabled>Touch Zone 2</button>
+        <button class="btn btn-outline btn-sm sim-hit" data-zone="3" disabled>Touch Zone 3</button>
+        <button class="btn btn-outline btn-sm sim-hit" id="btnZ4" data-zone="4" disabled>Touch Zone 4</button>
+        <button class="btn btn-primary btn-sm" id="btnSimFinish" disabled>Touch Finish Pad</button>
+        <button class="btn btn-navy btn-sm" id="btnAutoWalkthrough">Auto-Play Demo Run</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Live Demo Telemetry</div>
+        <div class="card-subtitle" id="simPlayerMeta">Select a demo player and click Start Demo Game</div>
+      </div>
+      <span id="simResultPill" class="badge badge-sim">DEMO</span>
+    </div>
+
+    <div style="display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:1rem; margin-bottom:0.8rem;">
+      <div>
+        <div class="kpi-label">Demo Timer</div>
+        <div class="timer-display" id="simTimer">0.00s</div>
+      </div>
+      <div style="text-align:right;">
+        <div class="kpi-label">Mistakes / Accuracy</div>
+        <div style="font-size:1.7rem; font-weight:800; color:var(--rose-600);">
+          <span id="simMistakes">0</span>
+          <span style="font-size:1rem; color:var(--navy-900); margin-left:0.5rem;" id="simAccuracy">100.0%</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="kpi-label">Interactive Track Zone Status</div>
+    <div class="zone-strip" id="simZoneStrip"></div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div>
+      <div class="card-title">Demo Event Feed</div>
+      <div class="card-subtitle">Simulated start, zone contacts, pause, and finish events</div>
+    </div>
+  </div>
+  <div class="event-feed" id="simFeed">
+    <div class="empty-state">Click "Start Demo Game" or "Auto-Play Demo Run" to watch the simulation.</div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const ZONE_META = [
+  { n: 1, name: "Easy Curve", color: "#10B981" },
+  { n: 2, name: "Sharp Corner", color: "#F59E0B" },
+  { n: 3, name: "Narrow Zig-Zag", color: "#F97316" },
+  { n: 4, name: "Final Challenge", color: "#EF4444" },
+];
+
+const sim = {
+  status: "IDLE",
+  playerText: "",
+  difficulty: "Medium",
+  zoneCount: 4,
+  elapsed: 0,
+  lastTick: null,
+  mistakes: 0,
+  zoneHits: { 1: 0, 2: 0, 3: 0, 4: 0 },
+  currentZone: 0,
+  result: "DEMO",
+  feed: [],
+  raf: null,
+};
+
+function getVol() { return Number(document.getElementById("simVolume").value) / 100; }
+
+function pushFeed(msg, level = "info") {
+  const ts = new Date().toLocaleTimeString();
+  sim.feed.unshift({ ts, msg, level });
+  if (sim.feed.length > 30) sim.feed.pop();
+  document.getElementById("simFeed").innerHTML = sim.feed.map(f =>
+    `<div class="feed-item ${f.level}"><strong>[${f.ts}]</strong> ${DemoApp.esc(f.msg)}</div>`
+  ).join("");
+}
+
+function renderSim() {
+  const acc = sim.result === "ABORTED" ? 0 : (100 * sim.zoneCount / (sim.zoneCount + sim.mistakes)).toFixed(1);
+  document.getElementById("simTimer").textContent = `${sim.elapsed.toFixed(2)}s`;
+  document.getElementById("simMistakes").textContent = sim.mistakes;
+  document.getElementById("simAccuracy").textContent = `${acc}%`;
+
+  const sb = document.getElementById("simStateBadge");
+  sb.textContent = sim.status;
+  sb.className = "status-pill " + (
+    sim.status === "PLAYING" ? "pill-playing" :
+    sim.status === "PAUSED" ? "pill-paused" :
+    sim.status === "FINISHED" ? "pill-connected" : "pill-disconnected"
+  );
+  document.getElementById("simResultPill").textContent = sim.result;
+
+  const playing = sim.status === "PLAYING";
+  const paused = sim.status === "PAUSED";
+  document.getElementById("btnSimStart").disabled = (playing || paused);
+  document.getElementById("btnSimPause").disabled = !playing;
+  document.getElementById("btnSimPause").style.display = paused ? "none" : "inline-flex";
+  document.getElementById("btnSimResume").style.display = paused ? "inline-flex" : "none";
+  document.querySelectorAll(".sim-hit").forEach(b => b.disabled = !playing);
+  document.getElementById("btnSimFinish").disabled = !playing;
+  document.getElementById("btnZ4").style.display = sim.zoneCount >= 4 ? "inline-flex" : "none";
+
+  const activeZones = ZONE_META.slice(0, sim.zoneCount);
+  document.getElementById("simZoneStrip").innerHTML = activeZones.map(z => {
+    const hits = sim.zoneHits[z.n] || 0;
+    const cls = hits > 0 ? "zone-node hit-zone" : (sim.currentZone === z.n && playing ? "zone-node active-zone" : "zone-node");
+    return `
+      <div class="${cls}" style="border-top:4px solid ${z.color};">
+        <div style="font-size:0.74rem;font-weight:700;color:var(--text-muted);">ZONE ${z.n}</div>
+        <div style="font-weight:700;font-size:0.88rem;">${z.name}</div>
+        <div style="font-size:0.78rem;font-weight:700;color:${hits > 0 ? "var(--rose-600)" : "var(--text-muted)"};">Hits: ${hits}</div>
+      </div>
+    `;
+  }).join("") + `
+    <div class="zone-node ${sim.result === "WIN" ? "active-zone" : ""}" style="border-top:4px solid var(--emerald-600);">
+      <div style="font-size:0.74rem;font-weight:700;color:var(--text-muted);">GOAL</div>
+      <div style="font-weight:700;font-size:0.88rem;">Finish Pad</div>
+      <div style="font-size:0.78rem;font-weight:700;color:${sim.result === "WIN" ? "var(--emerald-600)" : "var(--text-muted)"};">${sim.result === "WIN" ? "REACHED" : "Pending"}</div>
+    </div>
+  `;
+}
+
+function tick() {
+  if (sim.status === "PLAYING" && sim.lastTick !== null) {
+    const now = performance.now();
+    sim.elapsed += (now - sim.lastTick) / 1000;
+    sim.lastTick = now;
+    document.getElementById("simTimer").textContent = `${sim.elapsed.toFixed(2)}s`;
+    sim.raf = requestAnimationFrame(tick);
+  }
+}
+
+function startSim() {
+  const sel = document.getElementById("simPlayer");
+  sim.playerText = sel.options[sel.selectedIndex]?.text || "Demo Player";
+  sim.difficulty = document.getElementById("simDifficulty").value;
+  sim.zoneCount = Number(document.getElementById("simZones").value);
+  sim.status = "PLAYING";
+  sim.elapsed = 0;
+  sim.lastTick = performance.now();
+  sim.mistakes = 0;
+  sim.zoneHits = { 1: 0, 2: 0, 3: 0, 4: 0 };
+  sim.currentZone = 1;
+  sim.result = "IN_PROGRESS";
+  document.getElementById("simPlayerMeta").textContent = `${sim.playerText} • ${sim.difficulty} (${sim.zoneCount} Zones)`;
+  DemoApp.playBeep("start", getVol());
+  pushFeed(`Started demo run for ${sim.playerText} (${sim.difficulty}).`, "success");
+  renderSim();
+  sim.raf = requestAnimationFrame(tick);
+}
+
+function hitZone(z) {
+  if (sim.status !== "PLAYING" || z > sim.zoneCount) return;
+  sim.mistakes += 1;
+  sim.currentZone = z;
+  sim.zoneHits[z] = (sim.zoneHits[z] || 0) + 1;
+  DemoApp.playBeep("mistake", getVol());
+  pushFeed(`Mistake #${sim.mistakes} in Zone ${z} (${ZONE_META[z - 1].name}) at ${sim.elapsed.toFixed(2)}s.`, "danger");
+  renderSim();
+}
+
+function finishSim() {
+  if (sim.status !== "PLAYING") return;
+  cancelAnimationFrame(sim.raf);
+  sim.status = "FINISHED";
+  sim.result = "WIN";
+  sim.lastTick = null;
+  DemoApp.playBeep("victory", getVol());
+  pushFeed(`FINISH! Completed in ${sim.elapsed.toFixed(2)}s with ${sim.mistakes} mistake(s).`, "success");
+  renderSim();
+}
+
+document.addEventListener("DOMContentLoaded", async () => {
+  const data = await DemoApp.apiGet("/api/players");
+  document.getElementById("simPlayer").innerHTML = data.players.map(p =>
+    `<option value="${p.id}">${DemoApp.esc(p.name)} (${DemoApp.esc(p.player_code)})</option>`
+  ).join("");
+
+  document.getElementById("simVolume").addEventListener("input", (e) => {
+    document.getElementById("simVolText").textContent = `${e.target.value}%`;
+  });
+  document.getElementById("simZones").addEventListener("change", (e) => {
+    sim.zoneCount = Number(e.target.value);
+    renderSim();
+  });
+
+  document.getElementById("btnSimStart").addEventListener("click", startSim);
+  document.getElementById("btnSimPause").addEventListener("click", () => {
+    if (sim.status !== "PLAYING") return;
+    cancelAnimationFrame(sim.raf);
+    sim.status = "PAUSED";
+    sim.lastTick = null;
+    pushFeed("Demo paused — timer frozen.", "warning");
+    renderSim();
+  });
+  document.getElementById("btnSimResume").addEventListener("click", () => {
+    if (sim.status !== "PAUSED") return;
+    sim.status = "PLAYING";
+    sim.lastTick = performance.now();
+    pushFeed("Demo resumed.", "info");
+    renderSim();
+    sim.raf = requestAnimationFrame(tick);
+  });
+  document.getElementById("btnSimReset").addEventListener("click", () => {
+    cancelAnimationFrame(sim.raf);
+    sim.status = "IDLE";
+    sim.elapsed = 0;
+    sim.mistakes = 0;
+    sim.zoneHits = { 1: 0, 2: 0, 3: 0, 4: 0 };
+    sim.result = "DEMO";
+    pushFeed("Demo simulator reset.", "info");
+    renderSim();
+  });
+  document.querySelectorAll(".sim-hit").forEach(b =>
+    b.addEventListener("click", () => hitZone(Number(b.dataset.zone)))
+  );
+  document.getElementById("btnSimFinish").addEventListener("click", finishSim);
+
+  document.getElementById("btnAutoWalkthrough").addEventListener("click", () => {
+    startSim();
+    setTimeout(() => { if (sim.status === "PLAYING") hitZone(2); }, 900);
+    setTimeout(() => { if (sim.status === "PLAYING") hitZone(3); }, 1800);
+    setTimeout(() => { if (sim.status === "PLAYING") finishSim(); }, 2800);
+  });
+
+  renderSim();
+});
+</script>
+{% endblock %}

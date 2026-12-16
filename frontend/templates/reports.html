@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="grid-2 no-print">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Export Game Results &amp; Reports</div>
+        <div class="card-subtitle">Download real database records as CSV or JSON</div>
+      </div>
+    </div>
+    <div style="display:flex; flex-wrap:wrap; gap:0.65rem;">
+      <a id="btnCsvAll" href="/api/export/csv" class="btn btn-primary">Download All Games (CSV)</a>
+      <a id="btnJsonAll" href="/api/export/json" class="btn btn-navy">Export All Results (JSON)</a>
+      <button class="btn btn-outline" onclick="window.print()">Print Performance Summary</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Individual Player Report</div>
+        <div class="card-subtitle">Generate printable &amp; downloadable player summary</div>
+      </div>
+    </div>
+    <div style="display:flex; gap:0.65rem; align-items:flex-end; flex-wrap:wrap;">
+      <div class="field" style="flex:1; min-width:200px;">
+        <label for="repPlayerSelect">Select Player</label>
+        <select id="repPlayerSelect" class="select"></select>
+      </div>
+      <a id="btnCsvPlayer" href="/api/export/csv" class="btn btn-success">Player CSV</a>
+    </div>
+  </div>
+</div>
+
+<!-- Printable Report Summary Sheet -->
+<div class="card" id="printableReport">
+  <div class="card-header">
+    <div>
+      <div class="card-title" id="repHeaderTitle">Performance Summary Report</div>
+      <div class="card-subtitle" id="repHeaderSub">Select a player to preview printable summary</div>
+    </div>
+  </div>
+
+  <div class="kpi-grid" style="margin-bottom:1rem;">
+    <div class="card kpi-card">
+      <div class="kpi-label">Total Games</div>
+      <div class="kpi-value" id="repGames">0</div>
+    </div>
+    <div class="card kpi-card accent-emerald">
+      <div class="kpi-label">Wins</div>
+      <div class="kpi-value" id="repWins">0</div>
+    </div>
+    <div class="card kpi-card accent-cyan">
+      <div class="kpi-label">Best / Avg Time</div>
+      <div class="kpi-value" id="repTime" style="font-size:1.3rem;">-- / --</div>
+    </div>
+    <div class="card kpi-card accent-violet">
+      <div class="kpi-label">Avg Accuracy</div>
+      <div class="kpi-value" id="repAcc">--</div>
+    </div>
+  </div>
+
+  <h3 style="font-size:0.95rem; color:var(--navy-900); margin-bottom:0.5rem;">Zone-Wise Mistake Summary</h3>
+  <div class="zone-strip" id="repZoneStrip" style="margin-bottom:1.1rem;"></div>
+
+  <h3 style="font-size:0.95rem; color:var(--navy-900); margin-bottom:0.5rem;">Session Breakdown</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Date &amp; Time</th>
+          <th>Difficulty</th>
+          <th>Duration</th>
+          <th>Mistakes</th>
+          <th>Accuracy</th>
+          <th>Result</th>
+          <th>Source</th>
+        </tr>
+      </thead>
+      <tbody id="repBody">
+        <tr><td colspan="7" class="empty-state">No player selected.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function initReports() {
+  const scope = BuzzApp.getScope();
+  document.getElementById("btnCsvAll").href = `/api/export/csv?scope=${scope}`;
+  document.getElementById("btnJsonAll").href = `/api/export/json?scope=${scope}`;
+
+  const data = await BuzzApp.apiGet(`/api/players?scope=${scope}`);
+  const sel = document.getElementById("repPlayerSelect");
+  if (!data.players.length) {
+    sel.innerHTML = `<option value="">-- No players registered --</option>`;
+    return;
+  }
+  sel.innerHTML = data.players.map(p =>
+    `<option value="${p.id}">${BuzzApp.esc(p.name)} (${BuzzApp.esc(p.player_code)})</option>`
+  ).join("");
+  await loadPlayerReport(sel.value);
+}
+
+async function loadPlayerReport(pid) {
+  if (!pid) return;
+  const scope = BuzzApp.getScope();
+  document.getElementById("btnCsvPlayer").href = `/api/export/csv?player_id=${pid}&scope=${scope}`;
+  const data = await BuzzApp.apiGet(`/api/players/${pid}?scope=${scope}`);
+  const p = data.player;
+  const st = data.stats;
+
+  document.getElementById("repHeaderTitle").textContent = `Player Performance Report — ${p.name} (${p.player_code})`;
+  document.getElementById("repHeaderSub").textContent = `Registered: ${p.created_at} • Scope: ${scope.toUpperCase()}`;
+  document.getElementById("repGames").textContent = st.total_games || 0;
+  document.getElementById("repWins").textContent = st.wins || 0;
+  document.getElementById("repTime").textContent = `${BuzzApp.fmtSeconds(st.best_time)} / ${BuzzApp.fmtSeconds(st.avg_time)}`;
+  document.getElementById("repAcc").textContent = BuzzApp.fmtAccuracy(st.avg_accuracy);
+
+  document.getElementById("repZoneStrip").innerHTML = (data.zone_breakdown || []).map(z => `
+    <div class="zone-node" style="border-top:4px solid ${z.color_hex};">
+      <div style="font-size:0.74rem; color:var(--text-muted); font-weight:700;">ZONE ${z.zone_number}</div>
+      <div style="font-weight:700; font-size:0.86rem;">${BuzzApp.esc(z.zone_name)}</div>
+      <div style="font-size:1.1rem; font-weight:800; color:var(--navy-900); margin-top:0.2rem;">${z.mistake_count} hits</div>
+    </div>
+  `).join("");
+
+  const body = document.getElementById("repBody");
+  if (!data.sessions.length) {
+    body.innerHTML = `<tr><td colspan="7" class="empty-state">No sessions recorded for this player.</td></tr>`;
+  } else {
+    body.innerHTML = data.sessions.map(s => `
+      <tr>
+        <td>${BuzzApp.esc(s.start_time)}</td>
+        <td>${BuzzApp.esc(s.difficulty)}</td>
+        <td>${BuzzApp.fmtSeconds(s.duration_seconds)}</td>
+        <td>${s.mistake_count}</td>
+        <td>${BuzzApp.fmtAccuracy(s.accuracy_percent)}</td>
+        <td>${BuzzApp.resultBadge(s.result)}</td>
+        <td>${BuzzApp.sourceBadge(s.is_simulated)}</td>
+      </tr>
+    `).join("");
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  initReports();
+  document.getElementById("repPlayerSelect").addEventListener("change", (e) => loadPlayerReport(e.target.value));
+});
+window.addEventListener("buzz:scope-changed", initReports);
+</script>
+{% endblock %}

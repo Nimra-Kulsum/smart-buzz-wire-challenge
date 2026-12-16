@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="kpi-grid">
+  <div class="card kpi-card accent-rose">
+    <div class="kpi-label">Most Challenging Zone</div>
+    <div class="kpi-value" id="anHardestZone" style="font-size:1.3rem;">No Mistakes Yet</div>
+    <div class="kpi-note" id="anHardestCount">0 recorded hits</div>
+  </div>
+  <div class="card kpi-card accent-amber">
+    <div class="kpi-label">Avg Mistakes / Player</div>
+    <div class="kpi-value" id="anAvgMistakesPlayer">--</div>
+    <div class="kpi-note">Total errors divided by active players</div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Mistakes by Zone</div>
+        <div class="card-subtitle">Zone 1–4 error concentration</div>
+      </div>
+    </div>
+    <div class="chart-box"><canvas id="chZoneMistakes"></canvas></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Completion Time Comparison</div>
+        <div class="card-subtitle">Recent winning sessions (seconds)</div>
+      </div>
+    </div>
+    <div class="chart-box"><canvas id="chTimeComp"></canvas></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Player Performance Charts</div>
+        <div class="card-subtitle">Average accuracy (%) &amp; mistakes per player</div>
+      </div>
+    </div>
+    <div class="chart-box"><canvas id="chPlayerPerf"></canvas></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Difficulty Comparison</div>
+        <div class="card-subtitle">Easy vs Medium vs Hard metrics</div>
+      </div>
+    </div>
+    <div class="chart-box"><canvas id="chDifficulty"></canvas></div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div>
+      <div class="card-title">Accuracy Trends</div>
+      <div class="card-subtitle">Chronological accuracy progression across finished games</div>
+    </div>
+  </div>
+  <div class="chart-box"><canvas id="chTrends"></canvas></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const anCharts = {};
+
+function renderChart(id, config) {
+  if (anCharts[id]) anCharts[id].destroy();
+  anCharts[id] = new Chart(document.getElementById(id), config);
+}
+
+async function loadAnalytics() {
+  const scope = BuzzApp.getScope();
+  const data = await BuzzApp.apiGet(`/api/analytics?scope=${scope}`);
+
+  if (data.most_challenging_zone) {
+    document.getElementById("anHardestZone").textContent = data.most_challenging_zone.zone_name;
+    document.getElementById("anHardestCount").textContent = `${data.most_challenging_zone.mistake_count} mistake(s)`;
+  } else {
+    document.getElementById("anHardestZone").textContent = "No Mistakes Yet";
+    document.getElementById("anHardestCount").textContent = "0 recorded hits";
+  }
+
+  document.getElementById("anAvgMistakesPlayer").textContent =
+    data.avg_mistakes_per_player !== null ? Number(data.avg_mistakes_per_player).toFixed(2) : "--";
+
+  const zones = data.mistakes_by_zone || [];
+  renderChart("chZoneMistakes", {
+    type: "bar",
+    data: {
+      labels: zones.map(z => z.zone_name),
+      datasets: [{ label: "Mistakes", data: zones.map(z => z.mistake_count), backgroundColor: zones.map(z => z.color_hex), borderRadius: 8 }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+  });
+
+  const tc = data.completion_time_comparison || [];
+  renderChart("chTimeComp", {
+    type: "bar",
+    data: {
+      labels: tc.map(g => `${g.player_name} (${g.difficulty})`),
+      datasets: [{ label: "Completion Time (s)", data: tc.map(g => g.duration_seconds), backgroundColor: "#2563eb", borderRadius: 8 }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+  });
+
+  const pp = data.player_performance || [];
+  renderChart("chPlayerPerf", {
+    type: "bar",
+    data: {
+      labels: pp.map(p => p.name),
+      datasets: [
+        { label: "Avg Accuracy (%)", data: pp.map(p => p.avg_accuracy || 0), backgroundColor: "#06b6d4", borderRadius: 6 },
+        { label: "Avg Mistakes", data: pp.map(p => p.avg_mistakes || 0), backgroundColor: "#e11d48", borderRadius: 6 },
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+  });
+
+  const dc = data.difficulty_comparison || [];
+  renderChart("chDifficulty", {
+    type: "bar",
+    data: {
+      labels: dc.map(d => d.difficulty),
+      datasets: [
+        { label: "Avg Time (s)", data: dc.map(d => d.avg_time || 0), backgroundColor: "#0f294a", borderRadius: 6 },
+        { label: "Avg Mistakes", data: dc.map(d => d.avg_mistakes || 0), backgroundColor: "#f59e0b", borderRadius: 6 },
+        { label: "Avg Accuracy (%)", data: dc.map(d => d.avg_accuracy || 0), backgroundColor: "#10b981", borderRadius: 6 },
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+  });
+
+  const tr = data.accuracy_trends || [];
+  renderChart("chTrends", {
+    type: "line",
+    data: {
+      labels: tr.map((t, i) => `#${i + 1} ${t.player_name}`),
+      datasets: [{
+        label: "Accuracy (%)",
+        data: tr.map(t => t.accuracy_percent),
+        borderColor: "#06b6d4",
+        backgroundColor: "rgba(6,182,212,0.16)",
+        fill: true,
+        tension: 0.3,
+      }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, scales: { y: { min: 0, max: 100 } } }
+  });
+}
+
+document.addEventListener("DOMContentLoaded", loadAnalytics);
+window.addEventListener("buzz:scope-changed", loadAnalytics);
+</script>
+{% endblock %}

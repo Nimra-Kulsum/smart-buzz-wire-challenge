@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card" style="margin-bottom:1.25rem;">
+  <div class="card-header" style="margin-bottom:0;">
+    <div style="display:flex; flex-wrap:wrap; gap:0.5rem;">
+      <button class="btn btn-primary btn-sm sort-btn" data-sort="overall">Best Overall</button>
+      <button class="btn btn-outline btn-sm sort-btn" data-sort="fastest">Fastest Completion</button>
+      <button class="btn btn-outline btn-sm sort-btn" data-sort="fewest_mistakes">Fewest Mistakes</button>
+    </div>
+    <div style="display:flex; align-items:center; gap:0.6rem;">
+      <label for="lbDiff" style="font-size:0.82rem; font-weight:700; color:var(--navy-900);">Difficulty:</label>
+      <select id="lbDiff" class="select" style="width:auto;">
+        <option value="All">All Difficulties</option>
+        <option value="Easy">Easy</option>
+        <option value="Medium">Medium</option>
+        <option value="Hard">Hard</option>
+      </select>
+    </div>
+  </div>
+</div>
+
+<div class="grid-3" id="lbPodium"></div>
+
+<div class="card">
+  <div class="card-header">
+    <div>
+      <div class="card-title">Ranked Player Standings</div>
+      <div class="card-subtitle">Computed from real winning game sessions in SQLite</div>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Rank</th>
+          <th>Player ID</th>
+          <th>Player Name</th>
+          <th>Wins</th>
+          <th>Best Time</th>
+          <th>Fewest Mistakes</th>
+          <th>Avg Accuracy</th>
+          <th>Overall Score</th>
+        </tr>
+      </thead>
+      <tbody id="lbBody">
+        <tr><td colspan="8" class="empty-state">Loading rankings...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let activeSort = "overall";
+
+async function loadLeaderboard() {
+  const diff = document.getElementById("lbDiff").value;
+  const scope = BuzzApp.getScope();
+  const data = await BuzzApp.apiGet(`/api/leaderboard?difficulty=${diff}&sort_by=${activeSort}&scope=${scope}`);
+  const rows = data.leaderboard || [];
+
+  const podium = document.getElementById("lbPodium");
+  const accents = ["accent-amber", "accent-cyan", "accent-violet"];
+  if (!rows.length) {
+    podium.innerHTML = "";
+    document.getElementById("lbBody").innerHTML = `<tr><td colspan="8" class="empty-state">No winning games found for this filter.</td></tr>`;
+    return;
+  }
+
+  podium.innerHTML = rows.slice(0, 3).map((r, i) => `
+    <div class="card kpi-card ${accents[i]}">
+      <div class="kpi-label">Rank #${r.rank}</div>
+      <div class="kpi-value" style="font-size:1.35rem;">${BuzzApp.esc(r.player_name)}</div>
+      <div class="kpi-note">${BuzzApp.esc(r.player_code)} • Best ${BuzzApp.fmtSeconds(r.best_time)} • ${r.fewest_mistakes} err • Score ${r.overall_score}</div>
+    </div>
+  `).join("");
+
+  document.getElementById("lbBody").innerHTML = rows.map(r => `
+    <tr>
+      <td><strong>#${r.rank}</strong></td>
+      <td>${BuzzApp.esc(r.player_code)}</td>
+      <td><strong>${BuzzApp.esc(r.player_name)}</strong></td>
+      <td>${r.wins}</td>
+      <td>${BuzzApp.fmtSeconds(r.best_time)}</td>
+      <td>${r.fewest_mistakes}</td>
+      <td>${BuzzApp.fmtAccuracy(r.avg_accuracy)}</td>
+      <td><strong>${r.overall_score}</strong></td>
+    </tr>
+  `).join("");
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  loadLeaderboard();
+  document.getElementById("lbDiff").addEventListener("change", loadLeaderboard);
+  document.querySelectorAll(".sort-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      activeSort = btn.dataset.sort;
+      document.querySelectorAll(".sort-btn").forEach(b => {
+        b.className = b === btn ? "btn btn-primary btn-sm sort-btn" : "btn btn-outline btn-sm sort-btn";
+      });
+      loadLeaderboard();
+    });
+  });
+});
+window.addEventListener("buzz:scope-changed", loadLeaderboard);
+</script>
+{% endblock %}

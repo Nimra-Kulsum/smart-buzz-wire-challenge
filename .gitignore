@@ -1,0 +1,47 @@
+# Python virtual environments & bytecode
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Environment & local secrets
+.env
+firmware/smart_buzz_wire/secrets.h
+
+# SQLite database files (runtime data)
+*.db
+*.sqlite
+*.sqlite3
+backend/database/*.db
+
+# IDE / OS files
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Logs
+*.log
+
+# Added during GitHub security hardening
+# Python & environments
+node_modules/
+
+# Secrets & local config
+.env.*
+!.env.example
+*.pem
+*.key
+.flask_secret_key
+.card_uid_salt
+
+# Databases, runtime outputs & backups
+*.db-wal
+*.db-shm
+*.zip
+*.bak
+backups/
+data/backups/
+logs/

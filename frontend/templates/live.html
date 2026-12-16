@@ -1,0 +1,491 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="grid-2">
+  <!-- Setup & Game Controls -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Session Setup &amp; Controls</div>
+        <div class="card-subtitle">Select player, difficulty &amp; track configuration</div>
+      </div>
+      <span id="liveStateBadge" class="status-pill pill-disconnected">IDLE</span>
+    </div>
+
+    <div class="form-grid" style="margin-bottom:0.9rem;">
+      <div class="field">
+        <label for="livePlayerSelect">Select Player</label>
+        <select id="livePlayerSelect" class="select"></select>
+      </div>
+      <div class="field">
+        <label for="liveDifficulty">Difficulty</label>
+        <select id="liveDifficulty" class="select">
+          <option value="Easy">Easy (120s Target)</option>
+          <option value="Medium" selected>Medium (90s Target)</option>
+          <option value="Hard">Hard (60s Target)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="liveZoneCount">Track Zones</label>
+        <select id="liveZoneCount" class="select">
+          <option value="4" selected>4 Isolated Zones</option>
+          <option value="3">3 Isolated Zones</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="liveTimerMode">Timer Mode</label>
+        <select id="liveTimerMode" class="select">
+          <option value="ELAPSED" selected>Elapsed Stopwatch</option>
+          <option value="COUNTDOWN">Difficulty Countdown</option>
+        </select>
+      </div>
+    </div>
+
+    <div style="display:flex; gap:0.5rem; margin-bottom:1rem; align-items:flex-end;">
+      <div class="field" style="flex:1;">
+        <label for="quickPlayerName">Quick Add New Player</label>
+        <input id="quickPlayerName" class="input" placeholder="Enter player name..." />
+      </div>
+      <button class="btn btn-outline" id="btnQuickAddPlayer">+ Add</button>
+    </div>
+
+    <div style="display:flex; flex-wrap:wrap; gap:0.6rem;">
+      <button class="btn btn-success" id="btnStart">Start Game</button>
+      <button class="btn btn-warning" id="btnPause" disabled>Pause</button>
+      <button class="btn btn-primary" id="btnResume" disabled style="display:none;">Resume</button>
+      <button class="btn btn-danger" id="btnReset">Reset</button>
+      <a href="/results" id="btnViewResult" class="btn btn-navy" style="display:none;">View Game Result</a>
+    </div>
+  </div>
+
+  <!-- Live Telemetry Readout -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Live Telemetry</div>
+        <div class="card-subtitle" id="livePlayerMeta">No active player selected</div>
+      </div>
+      <span id="liveCompletionPill" class="badge badge-progress">WAITING</span>
+    </div>
+
+    <div style="display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:1rem; margin-bottom:0.8rem;">
+      <div>
+        <div class="kpi-label" id="timerLabel">Elapsed Time</div>
+        <div class="timer-display" id="liveTimer">0.00s</div>
+      </div>
+      <div style="text-align:right;">
+        <div class="kpi-label">Mistakes / Accuracy</div>
+        <div style="font-size:1.7rem; font-weight:800; color:var(--rose-600);">
+          <span id="liveMistakes">0</span>
+          <span style="font-size:1rem; color:var(--navy-900); margin-left:0.5rem;" id="liveAccuracy">100.0%</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="kpi-label">Current Track Zone Indicator</div>
+    <div class="zone-strip" id="liveZoneStrip"></div>
+  </div>
+</div>
+
+<div class="grid-3">
+  <!-- Arduino Uno USB Connection -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Arduino Uno USB Connection</div>
+        <div class="card-subtitle">Real COM port hardware status</div>
+      </div>
+      <span id="ardCardPill" class="status-pill pill-disconnected">Disconnected</span>
+    </div>
+    <div class="field" style="margin-bottom:0.7rem;">
+      <label for="comPortSelect">Serial Port</label>
+      <select id="comPortSelect" class="select">
+        <option value="AUTO">AUTO (Detect Arduino Uno)</option>
+      </select>
+    </div>
+    <div style="display:flex; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.65rem;">
+      <button class="btn btn-primary btn-sm" id="btnArdConnect">Connect USB</button>
+      <button class="btn btn-outline btn-sm" id="btnArdDisconnect">Disconnect</button>
+      <button class="btn btn-outline btn-sm" id="btnArdRefresh">Scan Ports</button>
+      <button class="btn btn-outline btn-sm" id="btnArdPing">Ping</button>
+    </div>
+    <div style="display:flex; flex-wrap:wrap; gap:0.85rem; margin-bottom:0.55rem; font-size:0.78rem; font-weight:600;">
+      <label style="display:flex; align-items:center; gap:0.35rem; cursor:pointer;">
+        <input type="checkbox" id="chkAutoReconnect" /> Auto-Reconnect USB
+      </label>
+      <label style="display:flex; align-items:center; gap:0.35rem; cursor:pointer; color:#b45309;">
+        <input type="checkbox" id="chkArdBenchTest" /> Arduino Pin Test Mode
+      </label>
+    </div>
+    <div id="ardErrorMsg" style="font-size:0.78rem; color:var(--text-muted);">
+      Plug Arduino Uno via USB and upload firmware/buzz_wire_uno/buzz_wire_uno.ino.
+    </div>
+    <div id="ardSerialLog" style="margin-top:0.45rem; font-family:monospace; font-size:0.72rem; color:#334155; background:#f8fafc; border:1px solid var(--border); border-radius:7px; padding:0.4rem 0.55rem; max-height:68px; overflow-y:auto;">
+      Serial log idle.
+    </div>
+  </div>
+
+  <!-- Laptop Audio & Bluetooth Output -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Laptop Audio &amp; Volume</div>
+        <div class="card-subtitle">Routes to laptop or Bluetooth speaker</div>
+      </div>
+      <span id="audioBackendBadge" class="badge badge-hw">AUDIO</span>
+    </div>
+    <div class="field" style="margin-bottom:0.7rem;">
+      <label for="volumeSlider">Master Volume: <strong id="volumeVal">80%</strong></label>
+      <input type="range" id="volumeSlider" min="0" max="100" value="80" style="width:100%;" />
+    </div>
+    <div style="display:flex; flex-wrap:wrap; gap:0.45rem;">
+      <button class="btn btn-outline btn-sm" id="btnMute">Mute</button>
+      <button class="btn btn-outline btn-sm" onclick="testAudio('start')">Test Start</button>
+      <button class="btn btn-outline btn-sm" onclick="testAudio('mistake')">Test Mistake</button>
+      <button class="btn btn-outline btn-sm" onclick="testAudio('victory')">Test Victory</button>
+    </div>
+  </div>
+
+  <!-- Simulated Hardware Mode -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Simulated Hardware Mode</div>
+        <div class="card-subtitle">Test full game flow without Arduino</div>
+      </div>
+      <label style="display:flex; align-items:center; gap:0.35rem; font-size:0.8rem; font-weight:700; cursor:pointer;">
+        <input type="checkbox" id="simModeToggle" /> Enable
+      </label>
+    </div>
+    <div style="display:flex; flex-wrap:wrap; gap:0.45rem; margin-bottom:0.7rem;" id="simTriggerRow">
+      <button class="btn btn-outline btn-sm" onclick="simZone(1)">Hit Zone 1</button>
+      <button class="btn btn-outline btn-sm" onclick="simZone(2)">Hit Zone 2</button>
+      <button class="btn btn-outline btn-sm" onclick="simZone(3)">Hit Zone 3</button>
+      <button class="btn btn-outline btn-sm" id="btnSimZone4" onclick="simZone(4)">Hit Zone 4</button>
+      <button class="btn btn-success btn-sm" onclick="simFinish()">Touch Finish</button>
+    </div>
+    <div style="font-size:0.76rem; color:var(--text-muted);">
+      Simulated runs are clearly marked <strong>SIMULATED</strong> in history and reports.
+    </div>
+  </div>
+</div>
+
+<!-- Live Event Feed -->
+<div class="card">
+  <div class="card-header">
+    <div>
+      <div class="card-title">Live Event Feed</div>
+      <div class="card-subtitle">Real-time game state, zone contact, and USB events</div>
+    </div>
+  </div>
+  <div class="event-feed" id="liveFeed">
+    <div class="empty-state">No events yet. Press Start Game to begin.</div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let pollTimer = null;
+
+async function loadPlayersDropdown() {
+  const data = await BuzzApp.apiGet("/api/players");
+  const sel = document.getElementById("livePlayerSelect");
+  const prev = sel.value;
+  if (!data.players.length) {
+    sel.innerHTML = `<option value="">-- Add a player first --</option>`;
+    return;
+  }
+  sel.innerHTML = data.players.map(p =>
+    `<option value="${p.id}">${BuzzApp.esc(p.name)} (${BuzzApp.esc(p.player_code)})</option>`
+  ).join("");
+  if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+}
+
+function renderState(data) {
+  const live = data.live;
+  const ard = data.arduino;
+  const audio = data.audio;
+
+  // State badges
+  const stBadge = document.getElementById("liveStateBadge");
+  stBadge.textContent = live.status;
+  stBadge.className = "status-pill " + (
+    live.status === "PLAYING" ? "pill-playing" :
+    live.status === "PAUSED" ? "pill-paused" :
+    live.status === "FINISHED" ? "pill-connected" : "pill-disconnected"
+  );
+
+  // Player meta & timer
+  if (live.player_name) {
+    document.getElementById("livePlayerMeta").textContent =
+      `${live.player_name} (${live.player_code}) • ${live.difficulty} • ${live.zone_count} Zones`;
+  } else {
+    document.getElementById("livePlayerMeta").textContent = "Ready — select player and press Start Game";
+  }
+
+  if (live.timer_mode === "COUNTDOWN" && live.remaining_seconds !== null) {
+    document.getElementById("timerLabel").textContent = "Countdown Remaining";
+    document.getElementById("liveTimer").textContent = BuzzApp.fmtSeconds(live.remaining_seconds);
+  } else {
+    document.getElementById("timerLabel").textContent = "Elapsed Time";
+    document.getElementById("liveTimer").textContent = BuzzApp.fmtSeconds(live.elapsed_seconds);
+  }
+
+  document.getElementById("liveMistakes").textContent = live.mistake_count;
+  document.getElementById("liveAccuracy").textContent = BuzzApp.fmtAccuracy(live.accuracy_percent);
+
+  const compPill = document.getElementById("liveCompletionPill");
+  compPill.textContent = live.result || live.status;
+  compPill.className = "badge " + (
+    live.result === "WIN" ? "badge-win" :
+    live.result === "TIMEOUT" ? "badge-timeout" :
+    live.result === "ABORTED" ? "badge-aborted" : "badge-progress"
+  );
+
+  // Buttons enable/disable
+  const isPlaying = live.status === "PLAYING";
+  const isPaused = live.status === "PAUSED";
+  document.getElementById("btnStart").disabled = (isPlaying || isPaused);
+  document.getElementById("btnPause").disabled = !isPlaying;
+  document.getElementById("btnPause").style.display = isPaused ? "none" : "inline-flex";
+  document.getElementById("btnResume").disabled = !isPaused;
+  document.getElementById("btnResume").style.display = isPaused ? "inline-flex" : "none";
+
+  const resBtn = document.getElementById("btnViewResult");
+  if (live.status === "FINISHED" && live.active_game_id) {
+    resBtn.style.display = "inline-flex";
+    resBtn.href = `/results/${live.active_game_id}`;
+  } else {
+    resBtn.style.display = "none";
+  }
+
+  // Zone Strip
+  const strip = document.getElementById("liveZoneStrip");
+  strip.innerHTML = (live.zones || []).map(z => {
+    const cls = z.session_mistakes > 0 ? "zone-node hit-zone" : (z.is_current ? "zone-node active-zone" : "zone-node");
+    return `
+      <div class="${cls}" style="border-top: 4px solid ${z.color_hex};">
+        <div style="font-size:0.74rem; font-weight:700; color:var(--text-muted);">ZONE ${z.zone_number}</div>
+        <div style="font-weight:700; font-size:0.88rem; margin:0.15rem 0;">${BuzzApp.esc(z.zone_name.replace(/^Zone \d+ – /, ""))}</div>
+        <div style="font-size:0.78rem; color:${z.session_mistakes > 0 ? "var(--rose-600)" : "var(--text-muted)"}; font-weight:700;">
+          Hits: ${z.session_mistakes}
+        </div>
+      </div>
+    `;
+  }).join("") + `
+    <div class="zone-node ${live.result === "WIN" ? "active-zone" : ""}" style="border-top: 4px solid var(--emerald-600);">
+      <div style="font-size:0.74rem; font-weight:700; color:var(--text-muted);">GOAL</div>
+      <div style="font-weight:700; font-size:0.88rem; margin:0.15rem 0;">Finish Pad</div>
+      <div style="font-size:0.78rem; font-weight:700; color:${live.result === "WIN" ? "var(--emerald-600)" : "var(--text-muted)"};">
+        ${live.result === "WIN" ? "REACHED" : "Pending"}
+      </div>
+    </div>
+  `;
+
+  // Arduino panel
+  const ardPill = document.getElementById("ardCardPill");
+  ardPill.className = "status-pill " + (ard.connected ? "pill-connected" : "pill-disconnected");
+  ardPill.textContent = ard.connected ? `Connected (${ard.port})` : "Disconnected";
+  document.getElementById("ardErrorMsg").textContent = ard.connected
+    ? `Baud: ${ard.baud_rate} • Last RX: ${ard.last_raw_line || "Listening"}`
+    : (ard.last_error || "No Arduino connected. Use Scan Ports or enable Simulation Mode.");
+  document.getElementById("chkAutoReconnect").checked = Boolean(ard.auto_reconnect);
+  document.getElementById("chkArdBenchTest").checked = Boolean(ard.test_mode);
+  const logEl = document.getElementById("ardSerialLog");
+  if (ard.serial_log && ard.serial_log.length) {
+    logEl.innerHTML = ard.serial_log.slice(0, 6).map(l =>
+      `<div>[${BuzzApp.esc(l.time)}] <strong>${BuzzApp.esc(l.dir)}</strong>: ${BuzzApp.esc(l.line)}</div>`
+    ).join("");
+  }
+
+  // Audio panel
+  document.getElementById("audioBackendBadge").textContent = (audio.backend || "none").toUpperCase();
+  const slider = document.getElementById("volumeSlider");
+  if (document.activeElement !== slider) {
+    slider.value = audio.volume_percent ?? 80;
+    document.getElementById("volumeVal").textContent = `${slider.value}%`;
+  }
+  document.getElementById("btnMute").textContent = audio.muted ? "Unmute" : "Mute";
+
+  // Simulation controls
+  document.getElementById("simModeToggle").checked = Boolean(live.simulation_mode);
+  document.getElementById("btnSimZone4").style.display = (live.zone_count >= 4) ? "inline-flex" : "none";
+
+  // Event Feed
+  const feedEl = document.getElementById("liveFeed");
+  if (!live.event_feed || !live.event_feed.length) {
+    feedEl.innerHTML = `<div class="empty-state">No events yet. Press Start Game to begin.</div>`;
+  } else {
+    feedEl.innerHTML = live.event_feed.map(ev => `
+      <div class="feed-item ${ev.level || ""}">
+        <strong>[${BuzzApp.esc(ev.timestamp)}]</strong> ${BuzzApp.esc(ev.message)}
+      </div>
+    `).join("");
+  }
+}
+
+async function pollLive() {
+  try {
+    const data = await BuzzApp.apiGet("/api/game/live");
+    renderState(data);
+  } catch (_) {}
+}
+
+async function scanPorts() {
+  try {
+    const ard = await BuzzApp.apiGet("/api/arduino/status");
+    const sel = document.getElementById("comPortSelect");
+    const opts = [`<option value="AUTO">AUTO (Detect Arduino Uno)</option>`];
+    for (const p of (ard.available_ports || [])) {
+      opts.push(`<option value="${BuzzApp.esc(p.device)}">${BuzzApp.esc(p.device)} — ${BuzzApp.esc(p.description)}</option>`);
+    }
+    sel.innerHTML = opts.join("");
+    BuzzApp.showToast(`Found ${(ard.available_ports || []).length} serial port(s).`);
+  } catch (err) {
+    BuzzApp.showToast(err.message, "error");
+  }
+}
+
+async function simZone(z) {
+  try {
+    const res = await BuzzApp.apiPost(`/api/simulation/zone/${z}`);
+    if (res.ignored) BuzzApp.showToast(res.reason, "error");
+    await pollLive();
+  } catch (err) { BuzzApp.showToast(err.message, "error"); }
+}
+
+async function simFinish() {
+  try {
+    await BuzzApp.apiPost("/api/simulation/finish");
+    BuzzApp.showToast("Game completed!", "success");
+    await pollLive();
+  } catch (err) { BuzzApp.showToast(err.message, "error"); }
+}
+
+async function testAudio(ev) {
+  try {
+    const res = await BuzzApp.apiPost("/api/audio/test", { event: ev });
+    BuzzApp.showToast(`Played '${ev}' via ${res.result.backend || "audio"}.`, "success");
+  } catch (err) { BuzzApp.showToast(err.message, "error"); }
+}
+
+document.addEventListener("DOMContentLoaded", async () => {
+  await loadPlayersDropdown();
+  await scanPorts();
+  await pollLive();
+  pollTimer = setInterval(pollLive, 450);
+
+  document.getElementById("btnQuickAddPlayer").addEventListener("click", async () => {
+    const inp = document.getElementById("quickPlayerName");
+    if (!inp.value.trim()) return BuzzApp.showToast("Enter a player name.", "error");
+    try {
+      const res = await BuzzApp.apiPost("/api/players", { name: inp.value.trim() });
+      inp.value = "";
+      await loadPlayersDropdown();
+      document.getElementById("livePlayerSelect").value = res.player.id;
+      BuzzApp.showToast(`Added ${res.player.name} (${res.player.player_code})`, "success");
+    } catch (err) { BuzzApp.showToast(err.message, "error"); }
+  });
+
+  document.getElementById("btnStart").addEventListener("click", async () => {
+    const pid = document.getElementById("livePlayerSelect").value;
+    if (!pid) return BuzzApp.showToast("Please add or select a player first.", "error");
+    try {
+      await BuzzApp.apiPost("/api/game/start", {
+        player_id: Number(pid),
+        difficulty: document.getElementById("liveDifficulty").value,
+        zone_count: Number(document.getElementById("liveZoneCount").value),
+        timer_mode: document.getElementById("liveTimerMode").value,
+      });
+      await pollLive();
+    } catch (err) { BuzzApp.showToast(err.message, "error"); }
+  });
+
+  document.getElementById("btnPause").addEventListener("click", async () => {
+    try { await BuzzApp.apiPost("/api/game/pause"); await pollLive(); }
+    catch (err) { BuzzApp.showToast(err.message, "error"); }
+  });
+
+  document.getElementById("btnResume").addEventListener("click", async () => {
+    try { await BuzzApp.apiPost("/api/game/resume"); await pollLive(); }
+    catch (err) { BuzzApp.showToast(err.message, "error"); }
+  });
+
+  document.getElementById("btnReset").addEventListener("click", async () => {
+    try { await BuzzApp.apiPost("/api/game/reset"); await pollLive(); }
+    catch (err) { BuzzApp.showToast(err.message, "error"); }
+  });
+
+  document.getElementById("btnArdConnect").addEventListener("click", async () => {
+    try {
+      const port = document.getElementById("comPortSelect").value;
+      const st = await BuzzApp.apiPost("/api/arduino/connect", { port });
+      BuzzApp.showToast(st.connected ? `Connected to ${st.port}` : (st.last_error || "Not connected"), st.connected ? "success" : "error");
+      await pollLive();
+    } catch (err) { BuzzApp.showToast(err.message, "error"); }
+  });
+
+  document.getElementById("btnArdDisconnect").addEventListener("click", async () => {
+    try { await BuzzApp.apiPost("/api/arduino/disconnect"); await pollLive(); }
+    catch (err) { BuzzApp.showToast(err.message, "error"); }
+  });
+
+  document.getElementById("btnArdRefresh").addEventListener("click", scanPorts);
+
+  document.getElementById("btnArdPing").addEventListener("click", async () => {
+    try {
+      const res = await BuzzApp.apiPost("/api/arduino/ping");
+      BuzzApp.showToast(res.sent ? "Sent PING to Arduino." : "Connect Arduino first.", res.sent ? "success" : "error");
+      await pollLive();
+    } catch (err) { BuzzApp.showToast(err.message, "error"); }
+  });
+
+  document.getElementById("chkAutoReconnect").addEventListener("change", async (e) => {
+    try { await BuzzApp.apiPost("/api/arduino/auto-reconnect", { enabled: e.target.checked }); await pollLive(); }
+    catch (err) { BuzzApp.showToast(err.message, "error"); }
+  });
+
+  document.getElementById("chkArdBenchTest").addEventListener("change", async (e) => {
+    try {
+      await BuzzApp.apiPost("/api/arduino/test-mode", { enabled: e.target.checked });
+      BuzzApp.showToast(e.target.checked ? "Arduino Bench Test Mode ON (events won't save to DB)." : "Arduino Bench Test Mode OFF.");
+      await pollLive();
+    } catch (err) { BuzzApp.showToast(err.message, "error"); }
+  });
+
+  const syncSelection = () => {
+    const pid = document.getElementById("livePlayerSelect").value;
+    BuzzApp.apiPost("/api/game/selection", {
+      player_id: pid ? Number(pid) : null,
+      difficulty: document.getElementById("liveDifficulty").value,
+      zone_count: Number(document.getElementById("liveZoneCount").value),
+      timer_mode: document.getElementById("liveTimerMode").value,
+    }).catch(() => {});
+  };
+  ["livePlayerSelect", "liveDifficulty", "liveZoneCount", "liveTimerMode"].forEach(id => {
+    document.getElementById(id).addEventListener("change", syncSelection);
+  });
+  syncSelection();
+
+  document.getElementById("volumeSlider").addEventListener("input", async (e) => {
+    try {
+      document.getElementById("volumeVal").textContent = `${e.target.value}%`;
+      await BuzzApp.apiPost("/api/audio/volume", { volume_percent: Number(e.target.value) });
+    } catch (err) { BuzzApp.showToast(err.message, "error"); }
+  });
+
+  document.getElementById("btnMute").addEventListener("click", async () => {
+    try {
+      const isMuted = document.getElementById("btnMute").textContent === "Mute";
+      await BuzzApp.apiPost("/api/audio/volume", { muted: isMuted });
+      await pollLive();
+    } catch (err) { BuzzApp.showToast(err.message, "error"); }
+  });
+
+  document.getElementById("simModeToggle").addEventListener("change", async (e) => {
+    try { await BuzzApp.apiPost("/api/simulation/mode", { enabled: e.target.checked }); await pollLive(); }
+    catch (err) { BuzzApp.showToast(err.message, "error"); }
+  });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card" style="margin-bottom:1.25rem;">
+  <div class="form-grid">
+    <div class="field">
+      <label for="histSearch">Search Player or Game ID</label>
+      <input id="histSearch" class="input" placeholder="Search name, BW-ID, or UUID..." />
+    </div>
+    <div class="field">
+      <label for="histDiff">Difficulty</label>
+      <select id="histDiff" class="select">
+        <option value="All">All</option>
+        <option value="Easy">Easy</option>
+        <option value="Medium">Medium</option>
+        <option value="Hard">Hard</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="histResult">Final Result</label>
+      <select id="histResult" class="select">
+        <option value="All">All Results</option>
+        <option value="WIN">WIN</option>
+        <option value="TIMEOUT">TIMEOUT</option>
+        <option value="ABORTED">ABORTED</option>
+        <option value="IN_PROGRESS">IN_PROGRESS</option>
+      </select>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div>
+      <div class="card-title">Complete Game History</div>
+      <div class="card-subtitle">Chronological log of all recorded sessions</div>
+    </div>
+    <button class="btn btn-outline btn-sm" id="btnClearSim">Clear Simulated Records</button>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Date &amp; Time</th>
+          <th>Player</th>
+          <th>Completion Time</th>
+          <th>Mistakes</th>
+          <th>Accuracy</th>
+          <th>Difficulty</th>
+          <th>Final Result</th>
+          <th>Source</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="histBody">
+        <tr><td colspan="9" class="empty-state">Loading game history...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadHistory() {
+  const q = encodeURIComponent(document.getElementById("histSearch").value.trim());
+  const diff = document.getElementById("histDiff").value;
+  const res = document.getElementById("histResult").value;
+  const scope = BuzzApp.getScope();
+  const data = await BuzzApp.apiGet(`/api/history?search=${q}&difficulty=${diff}&result=${res}&scope=${scope}`);
+  const rows = data.history || [];
+  const body = document.getElementById("histBody");
+  if (!rows.length) {
+    body.innerHTML = `<tr><td colspan="9" class="empty-state">No matching game sessions found.</td></tr>`;
+    return;
+  }
+  body.innerHTML = rows.map(g => `
+    <tr>
+      <td>${BuzzApp.esc(g.start_time)}</td>
+      <td><strong>${BuzzApp.esc(g.player_name)}</strong> <span style="color:var(--text-muted);font-size:0.78rem;">(${BuzzApp.esc(g.player_code)})</span></td>
+      <td>${BuzzApp.fmtSeconds(g.duration_seconds)}</td>
+      <td>${g.mistake_count}</td>
+      <td>${BuzzApp.fmtAccuracy(g.accuracy_percent)}</td>
+      <td>${BuzzApp.esc(g.difficulty)}</td>
+      <td>${BuzzApp.resultBadge(g.result)}</td>
+      <td>${BuzzApp.sourceBadge(g.is_simulated)}</td>
+      <td><a class="btn btn-outline btn-sm" href="/results/${g.id}">Details</a></td>
+    </tr>
+  `).join("");
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  loadHistory();
+  document.getElementById("histSearch").addEventListener("input", loadHistory);
+  document.getElementById("histDiff").addEventListener("change", loadHistory);
+  document.getElementById("histResult").addEventListener("change", loadHistory);
+  document.getElementById("btnClearSim").addEventListener("click", async () => {
+    const res = await BuzzApp.apiPost("/api/simulation/clear");
+    BuzzApp.showToast(`Removed ${res.deleted_games} simulated game(s).`, "success");
+    loadHistory();
+  });
+});
+window.addEventListener("buzz:scope-changed", loadHistory);
+</script>
+{% endblock %}

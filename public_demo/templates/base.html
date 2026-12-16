@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ page_title }} — Smart Buzz Wire Public Demo</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
+  <script src="{{ url_for('static', filename='js/chart.umd.min.js') }}"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand-box">
+        <div class="brand-icon">BW</div>
+        <div>
+          <div class="brand-title">Smart Buzz Wire</div>
+          <div class="brand-sub">Public Demo Showcase</div>
+        </div>
+        <button class="sidebar-close" id="sidebarClose" aria-label="Close navigation">&times;</button>
+      </div>
+
+      <nav class="nav-links">
+        <a href="/" class="nav-item {% if active_page == 'overview' %}active{% endif %}"><span class="nav-dot"></span> Overview</a>
+        <a href="/live" class="nav-item {% if active_page == 'live' %}active{% endif %}"><span class="nav-dot"></span> Interactive Demo Game</a>
+        <a href="/players" class="nav-item {% if active_page == 'players' %}active{% endif %}"><span class="nav-dot"></span> Sample Players</a>
+        <a href="/analytics" class="nav-item {% if active_page == 'analytics' %}active{% endif %}"><span class="nav-dot"></span> Analytics</a>
+        <a href="/leaderboard" class="nav-item {% if active_page == 'leaderboard' %}active{% endif %}"><span class="nav-dot"></span> Leaderboard</a>
+        <a href="/history" class="nav-item {% if active_page == 'history' %}active{% endif %}"><span class="nav-dot"></span> Game History</a>
+        <a href="/reports" class="nav-item {% if active_page == 'reports' %}active{% endif %}"><span class="nav-dot"></span> Sample Reports</a>
+        <a href="/results" class="nav-item {% if active_page == 'results' %}active{% endif %}"><span class="nav-dot"></span> Sample Results</a>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div style="font-weight:700; color:#67e8f9; margin-bottom:0.2rem;">PUBLIC DEMO MODE</div>
+        <div>Simulated sample data only. Local laptop DB &amp; Arduino hardware are completely isolated.</div>
+      </div>
+    </aside>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="menu-toggle" id="menuToggle" aria-label="Toggle navigation">&#9776;</button>
+          <h1 class="page-heading">{{ page_title }}</h1>
+        </div>
+        <div class="topbar-right">
+          <span class="status-pill pill-sim"><span class="dot-pulse"></span> PUBLIC DEMO • SAMPLE DATA</span>
+          <span class="status-pill pill-disconnected">Hardware: Simulated Only</span>
+        </div>
+      </header>
+
+      <main class="content">
+        <div class="card no-print" style="margin-bottom:1.15rem; padding:0.75rem 1rem; border-left:4px solid var(--violet-600); background:#f5f3ff;">
+          <strong style="color:#5b21b6;">Public Interactive Showcase:</strong>
+          <span style="font-size:0.86rem; color:#4c1d95;">
+            All players, scores, and charts shown here are pre-loaded <strong>SAMPLE / DEMO</strong> records so you can explore the project from any phone or laptop without connecting physical Arduino hardware.
+          </span>
+        </div>
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+  <div class="toast-container" id="toastContainer"></div>
+  <script src="{{ url_for('static', filename='js/demo_app.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

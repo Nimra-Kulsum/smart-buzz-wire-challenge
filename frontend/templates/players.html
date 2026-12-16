@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="grid-2">
+  <!-- Add Player Form -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Register New Player</div>
+        <div class="card-subtitle">Automatically assigns a unique ID (e.g., BW-0001)</div>
+      </div>
+    </div>
+    <form id="addPlayerForm" class="form-grid">
+      <div class="field">
+        <label for="pName">Player Name *</label>
+        <input id="pName" class="input" required placeholder="e.g., Aarav Sharma" />
+      </div>
+      <div class="field">
+        <label for="pTag">Email / Roll / Tag (Optional)</label>
+        <input id="pTag" class="input" placeholder="e.g., Visitor or ID tag" />
+      </div>
+      <div class="field" style="grid-column: 1 / -1;">
+        <label for="pNotes">Notes (Optional)</label>
+        <input id="pNotes" class="input" placeholder="Optional player note" />
+      </div>
+      <div>
+        <button type="submit" class="btn btn-primary">Add Player</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Compare Players -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Compare Player Performance</div>
+        <div class="card-subtitle">Select 2 or more players from the table below</div>
+      </div>
+      <button class="btn btn-navy btn-sm" id="btnCompare">Compare Selected</button>
+    </div>
+    <div class="chart-box" style="height:210px;">
+      <canvas id="compareChart"></canvas>
+    </div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <!-- Search & Player Directory -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Registered Players Directory</div>
+        <div class="card-subtitle">Click a player to inspect full profile &amp; history</div>
+      </div>
+      <input id="playerSearch" class="input" style="max-width:220px;" placeholder="Search name or BW-ID..." />
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Cmp</th>
+            <th>ID</th>
+            <th>Name</th>
+            <th>Games</th>
+            <th>Wins</th>
+            <th>Best Time</th>
+            <th>Accuracy</th>
+            <th>Profile</th>
+          </tr>
+        </thead>
+        <tbody id="playersBody">
+          <tr><td colspan="8" class="empty-state">Loading players...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Selected Player Profile & Previous Sessions -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title" id="profTitle">Player Profile</div>
+        <div class="card-subtitle" id="profSub">Select any player to view profile &amp; previous sessions</div>
+      </div>
+    </div>
+    <div id="profStatsGrid" class="kpi-grid" style="grid-template-columns:repeat(3,1fr); display:none;">
+      <div class="card kpi-card" style="padding:0.75rem;">
+        <div class="kpi-label">Games / Wins</div>
+        <div class="kpi-value" id="profGames" style="font-size:1.3rem;">0 / 0</div>
+      </div>
+      <div class="card kpi-card accent-cyan" style="padding:0.75rem;">
+        <div class="kpi-label">Avg Time</div>
+        <div class="kpi-value" id="profAvgTime" style="font-size:1.3rem;">--</div>
+      </div>
+      <div class="card kpi-card accent-emerald" style="padding:0.75rem;">
+        <div class="kpi-label">Avg Accuracy</div>
+        <div class="kpi-value" id="profAcc" style="font-size:1.3rem;">--</div>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Difficulty</th>
+            <th>Time</th>
+            <th>Mistakes</th>
+            <th>Result</th>
+          </tr>
+        </thead>
+        <tbody id="profSessionsBody">
+          <tr><td colspan="5" class="empty-state">No player selected.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let compareChartObj = null;
+
+async function loadPlayers() {
+  const q = document.getElementById("playerSearch").value.trim();
+  const scope = BuzzApp.getScope();
+  const data = await BuzzApp.apiGet(`/api/players?search=${encodeURIComponent(q)}&scope=${scope}`);
+  const body = document.getElementById("playersBody");
+  if (!data.players.length) {
+    body.innerHTML = `<tr><td colspan="8" class="empty-state">No players found. Add a player above to begin.</td></tr>`;
+    return;
+  }
+  body.innerHTML = data.players.map(p => `
+    <tr>
+      <td><input type="checkbox" class="cmp-check" value="${p.id}" /></td>
+      <td><strong>${BuzzApp.esc(p.player_code)}</strong></td>
+      <td>${BuzzApp.esc(p.name)}</td>
+      <td>${p.total_games}</td>
+      <td>${p.wins || 0}</td>
+      <td>${BuzzApp.fmtSeconds(p.best_time)}</td>
+      <td>${BuzzApp.fmtAccuracy(p.avg_accuracy)}</td>
+      <td><button class="btn btn-outline btn-sm" onclick="viewProfile(${p.id})">View</button></td>
+    </tr>
+  `).join("");
+}
+
+async function viewProfile(pid) {
+  const scope = BuzzApp.getScope();
+  const data = await BuzzApp.apiGet(`/api/players/${pid}?scope=${scope}`);
+  const p = data.player;
+  const st = data.stats;
+  document.getElementById("profTitle").textContent = `${p.name} (${p.player_code})`;
+  document.getElementById("profSub").textContent = `${p.email_or_tag || "No tag"} • Joined ${p.created_at}`;
+  document.getElementById("profStatsGrid").style.display = "grid";
+  document.getElementById("profGames").textContent = `${st.total_games || 0} / ${st.wins || 0}`;
+  document.getElementById("profAvgTime").textContent = BuzzApp.fmtSeconds(st.avg_time);
+  document.getElementById("profAcc").textContent = BuzzApp.fmtAccuracy(st.avg_accuracy);
+
+  const sBody = document.getElementById("profSessionsBody");
+  if (!data.sessions.length) {
+    sBody.innerHTML = `<tr><td colspan="5" class="empty-state">This player has not played any games yet.</td></tr>`;
+  } else {
+    sBody.innerHTML = data.sessions.map(s => `
+      <tr>
+        <td>${BuzzApp.esc(s.start_time)}</td>
+        <td>${BuzzApp.esc(s.difficulty)}</td>
+        <td>${BuzzApp.fmtSeconds(s.duration_seconds)}</td>
+        <td>${s.mistake_count}</td>
+        <td>${BuzzApp.resultBadge(s.result)}</td>
+      </tr>
+    `).join("");
+  }
+}
+
+async function runComparison() {
+  const ids = [...document.querySelectorAll(".cmp-check:checked")].map(c => c.value);
+  if (ids.length < 2) {
+    return BuzzApp.showToast("Check at least 2 players to compare.", "error");
+  }
+  const scope = BuzzApp.getScope();
+  const res = await BuzzApp.apiGet(`/api/players/compare?ids=${ids.join(",")}&scope=${scope}`);
+  const rows = res.comparison || [];
+  if (compareChartObj) compareChartObj.destroy();
+  compareChartObj = new Chart(document.getElementById("compareChart"), {
+    type: "bar",
+    data: {
+      labels: rows.map(r => `${r.name} (${r.player_code})`),
+      datasets: [
+        { label: "Avg Accuracy (%)", data: rows.map(r => r.avg_accuracy || 0), backgroundColor: "#06b6d4", borderRadius: 6 },
+        { label: "Avg Time (s)", data: rows.map(r => r.avg_time || 0), backgroundColor: "#2563eb", borderRadius: 6 },
+        { label: "Avg Mistakes", data: rows.map(r => r.avg_mistakes || 0), backgroundColor: "#e11d48", borderRadius: 6 },
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+  });
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  loadPlayers();
+  document.getElementById("playerSearch").addEventListener("input", loadPlayers);
+  document.getElementById("btnCompare").addEventListener("click", runComparison);
+  document.getElementById("addPlayerForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const res = await BuzzApp.apiPost("/api/players", {
+        name: document.getElementById("pName").value,
+        email_or_tag: document.getElementById("pTag").value,
+        notes: document.getElementById("pNotes").value,
+      });
+      e.target.reset();
+      BuzzApp.showToast(`Registered ${res.player.name} (${res.player.player_code})`, "success");
+      await loadPlayers();
+      await viewProfile(res.player.id);
+    } catch (err) { BuzzApp.showToast(err.message, "error"); }
+  });
+});
+window.addEventListener("buzz:scope-changed", loadPlayers);
+</script>
+{% endblock %}

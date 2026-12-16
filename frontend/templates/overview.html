@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="kpi-grid">
+  <div class="card kpi-card">
+    <div class="kpi-label">Registered Players</div>
+    <div class="kpi-value" id="ovPlayers">0</div>
+    <div class="kpi-note">Unique player IDs</div>
+  </div>
+  <div class="card kpi-card accent-emerald">
+    <div class="kpi-label">Games Completed</div>
+    <div class="kpi-value" id="ovCompleted">0</div>
+    <div class="kpi-note" id="ovSessionsNote">0 total sessions</div>
+  </div>
+  <div class="card kpi-card accent-cyan">
+    <div class="kpi-label">Avg Completion Time</div>
+    <div class="kpi-value" id="ovAvgTime">--</div>
+    <div class="kpi-note">Across winning runs</div>
+  </div>
+  <div class="card kpi-card accent-rose">
+    <div class="kpi-label">Total Mistakes</div>
+    <div class="kpi-value" id="ovMistakes">0</div>
+    <div class="kpi-note">Recorded wire touches</div>
+  </div>
+  <div class="card kpi-card accent-violet">
+    <div class="kpi-label">Average Accuracy</div>
+    <div class="kpi-value" id="ovAccuracy">--</div>
+    <div class="kpi-note">Finished game precision</div>
+  </div>
+  <div class="card kpi-card accent-amber">
+    <div class="kpi-label">Best Player</div>
+    <div class="kpi-value" id="ovBestName" style="font-size:1.25rem;">No Wins Yet</div>
+    <div class="kpi-note" id="ovBestMeta">Complete a game to rank</div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Zone Mistake Snapshot</div>
+        <div class="card-subtitle">Real SQLite mistake events per track zone</div>
+      </div>
+      <a href="/analytics" class="btn btn-outline btn-sm">Full Analytics</a>
+    </div>
+    <div class="chart-box">
+      <canvas id="ovZoneChart"></canvas>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <div class="card-title">Quick Launch &amp; Actions</div>
+        <div class="card-subtitle">Jump straight into live play or test mode</div>
+      </div>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:0.85rem;">
+      <p style="font-size:0.9rem; color:var(--text-muted);">
+        All statistics on this overview are calculated live from your SQLite database. Connect your Arduino Uno over USB or use Simulated Hardware Mode in Live Game to test full gameplay and laptop audio.
+      </p>
+      <div style="display:flex; flex-wrap:wrap; gap:0.65rem;">
+        <a href="/live" class="btn btn-primary">Open Live Game Arena</a>
+        <a href="/players" class="btn btn-navy">Register / Manage Players</a>
+        <a href="/leaderboard" class="btn btn-outline">View Leaderboard</a>
+        <a href="/reports" class="btn btn-outline">Export Reports</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div>
+      <div class="card-title">Recent Game Sessions</div>
+      <div class="card-subtitle">Latest recorded runs (with real vs simulated source badges)</div>
+    </div>
+    <a href="/history" class="btn btn-outline btn-sm">All History</a>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Date &amp; Time</th>
+          <th>Player</th>
+          <th>Difficulty</th>
+          <th>Time</th>
+          <th>Mistakes</th>
+          <th>Accuracy</th>
+          <th>Result</th>
+          <th>Source</th>
+          <th>Details</th>
+        </tr>
+      </thead>
+      <tbody id="ovRecentBody">
+        <tr><td colspan="9" class="empty-state">Loading recent sessions...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let ovChart = null;
+
+async function loadOverview() {
+  const scope = BuzzApp.getScope();
+  try {
+    const [ov, an] = await Promise.all([
+      BuzzApp.apiGet(`/api/overview?scope=${scope}`),
+      BuzzApp.apiGet(`/api/analytics?scope=${scope}`)
+    ]);
+
+    document.getElementById("ovPlayers").textContent = ov.total_players;
+    document.getElementById("ovCompleted").textContent = ov.total_completed;
+    document.getElementById("ovSessionsNote").textContent = `${ov.total_sessions} total session(s)`;
+    document.getElementById("ovAvgTime").textContent = BuzzApp.fmtSeconds(ov.avg_completion_time);
+    document.getElementById("ovMistakes").textContent = ov.total_mistakes;
+    document.getElementById("ovAccuracy").textContent = BuzzApp.fmtAccuracy(ov.avg_accuracy);
+
+    if (ov.best_player) {
+      document.getElementById("ovBestName").textContent = `${ov.best_player.name}`;
+      document.getElementById("ovBestMeta").textContent =
+        `${ov.best_player.player_code} • Best ${BuzzApp.fmtSeconds(ov.best_player.best_time)} • ${BuzzApp.fmtAccuracy(ov.best_player.avg_accuracy)}`;
+    } else {
+      document.getElementById("ovBestName").textContent = "No Wins Yet";
+      document.getElementById("ovBestMeta").textContent = "Complete a game to rank";
+    }
+
+    const tbody = document.getElementById("ovRecentBody");
+    if (!ov.recent_sessions.length) {
+      tbody.innerHTML = `<tr><td colspan="9" class="empty-state">No game sessions recorded yet. Start a game or run Simulation Mode on the Live Game page.</td></tr>`;
+    } else {
+      tbody.innerHTML = ov.recent_sessions.map(g => `
+        <tr>
+          <td>${BuzzApp.esc(g.start_time)}</td>
+          <td><strong>${BuzzApp.esc(g.player_name)}</strong> <span style="color:var(--text-muted);font-size:0.78rem;">(${BuzzApp.esc(g.player_code)})</span></td>
+          <td>${BuzzApp.esc(g.difficulty)}</td>
+          <td>${BuzzApp.fmtSeconds(g.duration_seconds)}</td>
+          <td>${g.mistake_count}</td>
+          <td>${BuzzApp.fmtAccuracy(g.accuracy_percent)}</td>
+          <td>${BuzzApp.resultBadge(g.result)}</td>
+          <td>${BuzzApp.sourceBadge(g.is_simulated)}</td>
+          <td><a class="btn btn-outline btn-sm" href="/results/${g.id}">Result</a></td>
+        </tr>
+      `).join("");
+    }
+
+    const zones = an.mistakes_by_zone || [];
+    const ctx = document.getElementById("ovZoneChart");
+    if (ovChart) ovChart.destroy();
+    ovChart = new Chart(ctx, {
+      type: "bar",
+      data: {
+        labels: zones.map(z => z.zone_name),
+        datasets: [{
+          label: "Mistakes",
+          data: zones.map(z => z.mistake_count),
+          backgroundColor: zones.map(z => z.color_hex),
+          borderRadius: 8,
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+      }
+    });
+  } catch (err) {
+    BuzzApp.showToast(err.message, "error");
+  }
+}
+
+document.addEventListener("DOMContentLoaded", loadOverview);
+window.addEventListener("buzz:scope-changed", loadOverview);
+</script>
+{% endblock %}

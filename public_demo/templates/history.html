@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card" style="margin-bottom:1.25rem;">
+  <div class="form-grid">
+    <div class="field">
+      <label for="histSearch">Search Demo Player or Game ID</label>
+      <input id="histSearch" class="input" placeholder="Search name, DEMO-ID..." />
+    </div>
+    <div class="field">
+      <label for="histDiff">Difficulty</label>
+      <select id="histDiff" class="select">
+        <option value="All">All</option>
+        <option value="Easy">Easy</option>
+        <option value="Medium">Medium</option>
+        <option value="Hard">Hard</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="histResult">Result</label>
+      <select id="histResult" class="select">
+        <option value="All">All</option>
+        <option value="WIN">WIN</option>
+        <option value="TIMEOUT">TIMEOUT</option>
+      </select>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div>
+      <div class="card-title">Demo Game History</div>
+      <div class="card-subtitle">Simulated sample sessions across Easy, Medium &amp; Hard</div>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Date &amp; Time</th><th>Demo Player</th><th>Completion Time</th><th>Mistakes</th><th>Accuracy</th><th>Difficulty</th><th>Result</th><th>Dataset</th><th>Details</th></tr>
+      </thead>
+      <tbody id="histBody"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadHistory() {
+  const q = encodeURIComponent(document.getElementById("histSearch").value.trim());
+  const diff = document.getElementById("histDiff").value;
+  const res = document.getElementById("histResult").value;
+  const data = await DemoApp.apiGet(`/api/history?search=${q}&difficulty=${diff}&result=${res}`);
+  document.getElementById("histBody").innerHTML = data.history.map(g => `
+    <tr>
+      <td>${DemoApp.esc(g.start_time)}</td>
+      <td><strong>${DemoApp.esc(g.player_name)}</strong> <span style="color:var(--text-muted);font-size:0.78rem;">(${DemoApp.esc(g.player_code)})</span></td>
+      <td>${DemoApp.fmtSeconds(g.duration_seconds)}</td>
+      <td>${g.mistake_count}</td>
+      <td>${DemoApp.fmtAccuracy(g.accuracy_percent)}</td>
+      <td>${DemoApp.esc(g.difficulty)}</td>
+      <td>${DemoApp.resultBadge(g.result)}</td>
+      <td>${DemoApp.demoBadge()}</td>
+      <td><a class="btn btn-outline btn-sm" href="/results/${g.id}">View</a></td>
+    </tr>
+  `).join("") || `<tr><td colspan="9" class="empty-state">No matching demo sessions.</td></tr>`;
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  loadHistory();
+  document.getElementById("histSearch").addEventListener("input", loadHistory);
+  document.getElementById("histDiff").addEventListener("change", loadHistory);
+  document.getElementById("histResult").addEventListener("change", loadHistory);
+});
+</script>
+{% endblock %}
